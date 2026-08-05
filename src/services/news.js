@@ -1,14 +1,18 @@
-// src/services/news.js
+// src/services/news.js - COMPLETE UPDATED FILE
 
 import { get, post } from './fetchClient';
 
 export const newsService = {
+  // ============================================
+  // TRADER NEWS
+  // ============================================
+  
   // Get all published news
-  getList: async () => {
-    return await get('/news/');
+  getList: async (page = 1, pageSize = 10) => {
+    return await get(`/news/?page=${page}&page_size=${pageSize}`);
   },
   
-  // Get single news details
+  // Get single news details (marks as read)
   getDetail: async (newsId) => {
     return await get(`/news/${newsId}/`);
   },
@@ -21,5 +25,10 @@ export const newsService = {
   // Get unread news count
   getUnreadCount: async () => {
     return await get('/news/unread/count/');
+  },
+  
+  // Get news categories
+  getCategories: async () => {
+    return await get('/news/categories/');
   },
 };

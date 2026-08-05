@@ -341,4 +341,62 @@ export const styles = StyleSheet.create({
   modalButtonDisabled: {
     backgroundColor: colors.gray400,
   },
+  // src/screens/trader/PaymentScreen.style.js - ADD THESE MISSING STYLES
+
+// Add these styles to your existing styles object:
+
+monthlyTotalContainer: {
+  marginTop: 8,
+  paddingTop: 8,
+  borderTopWidth: 1,
+  borderTopColor: colors.gray200 || '#E8E8E8',
+  width: '100%',
+  alignItems: 'center',
+},
+monthlyTotalText: {
+  fontFamily: typography.fontFamily?.medium || 'System',
+  fontSize: typography.sizes?.small || 12,
+  fontWeight: '500',
+  color: colors.gray600 || '#666',
+},
+alreadyPaidContainer: {
+  flex: 1,
+  justifyContent: 'center',
+  alignItems: 'center',
+  padding: 48,
+  backgroundColor: colors.white || '#FFFFFF',
+},
+alreadyPaidTitle: {
+  fontFamily: typography.fontFamily?.bold || 'System',
+  fontSize: typography.sizes?.title || 24,
+  fontWeight: '700',
+  color: colors.success || '#28a745',
+  marginTop: 16,
+},
+alreadyPaidSubtext: {
+  fontFamily: typography.fontFamily?.regular || 'System',
+  fontSize: typography.sizes?.body || 14,
+  color: colors.gray600 || '#666',
+  textAlign: 'center',
+  marginTop: 8,
+  marginBottom: 20,
+},
+goBackButton: {
+  backgroundColor: colors.primary || '#1A5F7A',
+  paddingHorizontal: 32,
+  paddingVertical: 14,
+  borderRadius: 30,
+},
+goBackButtonText: {
+  color: colors.white || '#FFFFFF',
+  fontFamily: typography.fontFamily?.semiBold || 'System',
+  fontSize: typography.sizes?.body || 14,
+  fontWeight: '600',
+},
+modalAmountSubtext: {
+  fontFamily: typography.fontFamily?.regular || 'System',
+  fontSize: typography.sizes?.small || 11,
+  color: colors.gray500 || '#999',
+  marginTop: 4,
+},
 });

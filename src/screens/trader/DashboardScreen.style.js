@@ -34,6 +34,12 @@ export const styles = StyleSheet.create({
     textDecorationLine: 'none',
   },
   
+  // Payment Box Container - Only adds margin top, preserves original width
+  paymentBoxContainer: {
+    marginTop: 60, // Push payment box down
+    // No alignItems or justifyContent needed since PaymentBox has its own marginHorizontal: 16
+  },
+  
   // Quick Actions
   quickActionsSection: {
     paddingHorizontal: spacing.base,

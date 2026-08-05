@@ -1,56 +1,58 @@
-// src/components/trader/TodayLevyCard.style.js
+// src/components/trader/TodayLevyCard.style.js - SIMPLE CLEAN
 
 import { StyleSheet } from 'react-native';
 
 export const styles = StyleSheet.create({
   container: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 16,
-    marginHorizontal: 16,
-    marginVertical: 8,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
+    paddingHorizontal: 16,
+    marginTop: 12,
   },
-  row: {
+  card: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    elevation: 2,
   },
-  categoryContainer: {
-    flex: 1,
-  },
-  levyContainer: {
-    flex: 1,
-    alignItems: 'flex-end',
-  },
-  levyLabel: {
-    fontFamily: 'Inter-Regular',
-    fontSize: 12,
-    color: '#757575',
-    marginBottom: 4,
-  },
-  levyAmount: {
-    fontFamily: 'Inter-Bold',
-    fontSize: 18,
-    color: '#1A5F7A',
-  },
-  divider: {
-    height: 1,
-    backgroundColor: '#EEEEEE',
-    marginVertical: 12,
-  },
-  infoItem: {
+  leftSection: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
   },
-  infoText: {
-    fontFamily: 'Inter-Regular',
+  categoryBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  categoryText: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#FFFFFF',
+  },
+  categoryLabel: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#212121',
+  },
+  levyLabel: {
     fontSize: 11,
-    color: '#757575',
+    color: '#999',
+    marginTop: 2,
+  },
+  rightSection: {
+    alignItems: 'flex-end',
+  },
+  levyAmount: {
+    fontSize: 18,
+    fontWeight: 'bold',
+    color: '#1A5F7A',
   },
 });

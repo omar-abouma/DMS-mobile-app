@@ -27,6 +27,7 @@ const LoginScreen = () => {
   const [isLoading, setIsLoading] = useState(false);
 
   const handleLogin = async () => {
+    // Validate identifier
     if (!identifier.trim()) {
       Alert.alert(
         t('error') || 'Error', 
@@ -35,6 +36,7 @@ const LoginScreen = () => {
       return;
     }
     
+    // Validate PIN
     if (!pin.trim()) {
       Alert.alert(
         t('error') || 'Error', 
@@ -43,6 +45,7 @@ const LoginScreen = () => {
       return;
     }
     
+    // Validate PIN length
     if (pin.length !== 4) {
       Alert.alert(
         t('error') || 'Error', 
@@ -56,28 +59,62 @@ const LoginScreen = () => {
     try {
       const data = await login(identifier, pin);
       
-      if (data && data.success && data.requires_otp) {
-        navigation.navigate('OtpVerification', {
-          userId: data.user_id,
-          identifier: identifier,
-        });
-      } else if (data && data.error) {
-        Alert.alert(
-          t('login_failed') || 'Login Failed', 
-          data.error
-        );
+      console.log('Login response:', data);
+      
+      // Check if login was successful
+      if (data && data.success) {
+        if (data.requires_otp) {
+          navigation.navigate('OtpVerification', {
+            userId: data.user_id,
+            identifier: identifier,
+          });
+        } else {
+          // If no OTP required, navigate to main app
+          navigation.navigate('MainApp');
+        }
       } else {
+        // Handle API-level errors (non-network errors)
+        let errorMessage = data?.error || 
+                          data?.message || 
+                          t('invalid_credentials') || 
+                          'Invalid credentials. Please try again.';
+        
         Alert.alert(
           t('login_failed') || 'Login Failed', 
-          t('invalid_credentials') || 'Invalid credentials. Please try again.'
+          errorMessage
         );
       }
     } catch (error) {
-      console.error('Login error:', error);
-      Alert.alert(
-        t('network_error') || 'Network Error', 
-        t('please_check_connection') || 'Please check your connection and try again.'
-      );
+      console.error('Login error details:', error);
+      console.error('Error status:', error.status);
+      console.error('Error data:', error.data || error.response);
+      
+      // Check if it's a network error
+      if (error.code === 'ERR_NETWORK' || 
+          error.isNetworkError === true ||
+          error.message === 'Network Error' || 
+          error.message?.toLowerCase().includes('network') || 
+          error.message?.toLowerCase().includes('connection') ||
+          error.message?.toLowerCase().includes('failed to fetch') ||
+          error.message?.toLowerCase().includes('timeout')) {
+        Alert.alert(
+          t('network_error') || 'Network Error', 
+          t('please_check_connection') || 'Please check your connection and try again.'
+        );
+      } else {
+        // Handle other errors (including authentication errors)
+        const errorMessage = error.data?.error || 
+                            error.data?.message || 
+                            error.response?.error ||
+                            error.response?.message ||
+                            error.message || 
+                            t('something_went_wrong') || 'Something went wrong. Please try again.';
+        
+        Alert.alert(
+          t('login_failed') || 'Login Failed', 
+          errorMessage
+        );
+      }
     } finally {
       setIsLoading(false);
     }
@@ -150,7 +187,7 @@ const LoginScreen = () => {
         
         {/* Login Button */}
         <TouchableOpacity 
-          style={styles.loginButton} 
+          style={[styles.loginButton, isLoading && styles.loginButtonDisabled]} 
           onPress={handleLogin}
           disabled={isLoading}
         >

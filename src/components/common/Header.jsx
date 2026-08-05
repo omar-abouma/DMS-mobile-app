@@ -1,6 +1,6 @@
-// src/components/common/Header.jsx
+// src/components/common/Header.jsx - FIXED ESLINT ERRORS
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, TouchableOpacity, StatusBar, Alert } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -22,33 +22,43 @@ const Header = ({
   
   // Direct state for unread count - independent from context
   const [unreadCount, setUnreadCount] = useState(0);
+  const [isAuthenticated, setIsAuthenticated] = useState(true);
 
   // Function to fetch unread count directly from API
-  const fetchUnreadCount = async () => {
+  const fetchUnreadCount = useCallback(async () => {
     try {
-      console.log('Fetching unread count...');
-      const response = await get('/trader/notifications/unread/');
-      console.log('API Response:', response);
+      // Only fetch if user is authenticated
+      if (!isAuthenticated) {
+        return;
+      }
       
-      if (response.success) {
+      console.log('[Header] Fetching unread count...');
+      const response = await get('/trader/notifications/unread/');
+      console.log('[Header] API Response:', response);
+      
+      if (response && response.success !== false) {
         const count = response.count || response.unread_count || 0;
         setUnreadCount(count);
-        console.log('Unread count set to:', count);
+        console.log('[Header] Unread count set to:', count);
       }
     } catch (error) {
-      console.error('Error fetching unread count:', error);
-      // For testing - set dummy count if API fails
-      setUnreadCount(3);
+      console.error('[Header] Error fetching unread count:', error);
+      
+      // Handle 401 - user not authenticated
+      if (error.status === 401) {
+        setIsAuthenticated(false);
+        setUnreadCount(0);
+      }
     }
-  };
+  }, [isAuthenticated]); // ✅ Added dependency
 
   // Fetch when screen is focused
   useFocusEffect(
-    React.useCallback(() => {
+    useCallback(() => {
       if (showNotification) {
         fetchUnreadCount();
       }
-    }, [showNotification])
+    }, [showNotification, fetchUnreadCount]) // ✅ Added fetchUnreadCount dependency
   );
 
   // Fetch when component mounts
@@ -59,7 +69,7 @@ const Header = ({
       const interval = setInterval(fetchUnreadCount, 30000);
       return () => clearInterval(interval);
     }
-  }, [showNotification]);
+  }, [showNotification, fetchUnreadCount]); // ✅ Added fetchUnreadCount dependency
 
   const handleBack = () => {
     navigation.goBack();
@@ -75,6 +85,7 @@ const Header = ({
           text: 'Logout', 
           style: 'destructive',
           onPress: async () => {
+            setIsAuthenticated(false);
             await logout();
             navigation.replace('Login');
           }

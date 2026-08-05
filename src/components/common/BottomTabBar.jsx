@@ -1,3 +1,5 @@
+// src/components/BottomTabBar.jsx - PLAIN CODE
+
 import React from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -6,18 +8,16 @@ import { styles } from './BottomTabBar.style';
 const BottomTabBar = ({ state, navigation }) => {
   const tabs = [
     { name: 'Home', icon: 'home', label: 'Nyumbani', routeKey: 'Home' },
-    { name: 'Declare', icon: 'file-document', label: 'Tangaza', routeKey: 'Declare' },
+    { name: 'History', icon: 'history', label: 'Historia', routeKey: 'History' },
     { name: 'Pay', icon: 'cash', label: 'Lipa', routeKey: 'Pay' },
     { name: 'Profile', icon: 'account', label: 'Wasifu', routeKey: 'Profile' },
   ];
 
   const getIconColor = (isFocused) => {
-    // Active icon = Secondary color (Gold/Yellow), Inactive icon = White
     return isFocused ? '#E8B30F' : '#FFFFFF';
   };
 
   const getLabelColor = (isFocused) => {
-    // Active label = Secondary color (Gold/Yellow), Inactive label = White with opacity
     return isFocused ? styles.labelActive : styles.labelInactive;
   };
 

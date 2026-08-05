@@ -1,6 +1,6 @@
-// src/screens/trader/PaymentScreen.jsx
+// src/screens/trader/PaymentScreen.jsx - FINAL FIXED VERSION
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -22,16 +22,43 @@ import { colors } from '../../config/colors';
 import { PAYMENT_METHODS } from '../../config/constants';
 import { paymentService } from '../../services/payment';
 
+// ============================================
+// IMPORT PAYMENT METHOD LOGOS
+// ============================================
+const MPesaLogo = require('../../assets/images/MPesa.png');
+const AirtelLogo = require('../../assets/images/Airtelmoney.png');
+const LevypesaLogo = require('../../assets/images/Levypesa.png');
+
+const paymentLogos = {
+  mpesa: MPesaLogo,
+  airtel: AirtelLogo,
+  levypesa: LevypesaLogo,
+  tigo: MPesaLogo,
+  halopesa: MPesaLogo,
+  azampesa: MPesaLogo,
+};
+
 const PaymentScreen = ({ navigation, route }) => {
   const { user } = useAuth();
-  const { initiatePayment, confirmPayment } = useTrader();
+  const { 
+    dashboardData,
+    fetchDashboard,
+    hasPaidToday,
+    checkTodayPayment,
+    initiatePayment, 
+    confirmPayment 
+  } = useTrader();
   const { t } = useLanguage();
   
-  const { 
-    recommendedAmount, 
-    mode,           // 'daily' or 'monthly'
-    dailyAmount,    // For daily mode: amount per day
-  } = route.params || {};
+  // Get real data from dashboard
+  const todayLevy = dashboardData?.today_levy || 500;
+  
+  // Get mode from route params
+  const mode = route?.params?.mode || 'daily';
+  
+  // Calculate amount - ONLY AMOUNT, no category or rate
+  const amountToPay = mode === 'daily' ? todayLevy : (todayLevy * 30);
+  const monthlyTotal = mode === 'daily' ? (todayLevy * 30) : null;
   
   const [selectedMethod, setSelectedMethod] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -40,18 +67,24 @@ const PaymentScreen = ({ navigation, route }) => {
   const [checkoutId, setCheckoutId] = useState('');
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [processingMessage, setProcessingMessage] = useState('');
-  
-  // Determine if daily mode
-  const isDailyMode = mode === 'daily';
-  
-  // For daily mode: amount to pay TODAY is dailyAmount
-  // For monthly mode: amount to pay is recommendedAmount
-  const amountToPay = isDailyMode ? (dailyAmount || recommendedAmount || 500) : (recommendedAmount || 500);
-  const monthlyTotalAmount = isDailyMode ? (recommendedAmount || 0) : null;
 
   const pollingIntervalRef = useRef(null);
   const pollingTimeoutRef = useRef(null);
   const receiptCheckIntervalRef = useRef(null);
+
+  // ============================================
+  // CHECK PAYMENT STATUS ON MOUNT
+  // ============================================
+  useEffect(() => {
+    const checkStatus = async () => {
+      await checkTodayPayment();
+    };
+    checkStatus();
+    
+    return () => {
+      stopPolling();
+    };
+  }, [checkTodayPayment]); // ✅ Fixed: Added dependency
 
   const stopPolling = () => {
     if (pollingIntervalRef.current) {
@@ -72,28 +105,25 @@ const PaymentScreen = ({ navigation, route }) => {
     try {
       const response = await paymentService.getReceipt(receiptNumber);
       if (response && response.success && response.receipt) {
-        console.log('[Payment] Receipt found directly!');
         return true;
       }
       return false;
     } catch (err) {
-      console.log('[Payment] Receipt not ready yet:', err?.status);
       return false;
     }
   };
 
   const startPolling = (checkoutIdValue) => {
-    console.log('[Payment] Starting polling for checkout:', checkoutIdValue);
-    
     pollingIntervalRef.current = setInterval(async () => {
       try {
         const response = await paymentService.checkPaymentStatus(checkoutIdValue);
-        console.log('[Payment] Polling response:', response);
         
         if (response.status === 'completed' && response.receipt_number) {
-          console.log('[Payment] Payment completed! Receipt:', response.receipt_number);
           stopPolling();
           setIsProcessingPayment(false);
+          
+          // Refresh payment status
+          await checkTodayPayment();
           
           const receiptExists = await checkReceiptDirectly(response.receipt_number);
           if (receiptExists) {
@@ -108,19 +138,17 @@ const PaymentScreen = ({ navigation, route }) => {
             }, 1000);
           }
         } else if (response.status === 'failed') {
-          console.log('[Payment] Payment failed');
           stopPolling();
           setIsProcessingPayment(false);
           Alert.alert(t('error') || 'Error', t('payment_failed') || 'Payment failed. Please try again.');
           navigation.replace('TraderHome');
         }
       } catch (err) {
-        console.error('[Payment] Polling error:', err);
+        // Silent error
       }
     }, 2000);
     
     pollingTimeoutRef.current = setTimeout(() => {
-      console.log('[Payment] Polling timeout after 60 seconds');
       stopPolling();
       if (isProcessingPayment) {
         setIsProcessingPayment(false);
@@ -134,23 +162,19 @@ const PaymentScreen = ({ navigation, route }) => {
   };
 
   const startReceiptMonitoring = (expectedReceiptNumber) => {
-    console.log('[Payment] Starting receipt monitoring for:', expectedReceiptNumber);
-    
     receiptCheckIntervalRef.current = setInterval(async () => {
       try {
         const response = await paymentService.getReceipt(expectedReceiptNumber);
         if (response && response.success && response.receipt) {
-          console.log('[Payment] Receipt found! Navigating...');
           stopPolling();
           setIsProcessingPayment(false);
+          await checkTodayPayment();
           navigation.replace('Receipt', {
             receiptNumber: expectedReceiptNumber,
           });
         }
       } catch (err) {
-        if (err?.status !== 404) {
-          console.log('[Payment] Receipt check error:', err);
-        }
+        // Silent error
       }
     }, 1500);
     
@@ -162,17 +186,25 @@ const PaymentScreen = ({ navigation, route }) => {
     }, 30000);
   };
 
-  useEffect(() => {
-    return () => {
-      stopPolling();
-    };
-  }, []);
-
   const handleSelectMethod = (methodId) => {
     setSelectedMethod(methodId);
   };
 
   const handleInitiatePayment = async () => {
+    // ============================================
+    // CHECK: If already paid today - show alert
+    // ============================================
+    const paidToday = await checkTodayPayment();
+    
+    if (paidToday) {
+      Alert.alert(
+        t('already_paid') || 'Already Paid',
+        t('already_paid_message') || 'You have already paid your levy for today. Thank you!',
+        [{ text: t('ok') || 'OK' }]
+      );
+      return;
+    }
+
     if (!selectedMethod) {
       Alert.alert(
         t('error') || 'Error', 
@@ -183,8 +215,7 @@ const PaymentScreen = ({ navigation, route }) => {
 
     setIsLoading(true);
     try {
-      // Send the AMOUNT TO PAY TODAY (not monthly total)
-      const response = await initiatePayment(amountToPay, route.params?.phoneNumber || user?.phone_number);
+      const response = await initiatePayment(amountToPay, user?.phone_number);
       
       if (response.success) {
         setCheckoutId(response.checkout_id);
@@ -198,13 +229,24 @@ const PaymentScreen = ({ navigation, route }) => {
       }
     } catch (error) {
       let errorMsg = t('network_error') || 'Network error. Please try again.';
-      if (error?.data?.error) {
+      
+      // Check for duplicate payment error
+      if (error?.data?.error?.includes('already exists') || 
+          error?.message?.includes('duplicate key') ||
+          error?.data?.error?.includes('already paid')) {
+        errorMsg = t('already_paid_message') || 'You have already paid your levy for today. Thank you!';
+        // Refresh payment status
+        await checkTodayPayment();
+        // Also refresh dashboard to update UI
+        await fetchDashboard();
+      } else if (error?.data?.error) {
         errorMsg = error.data.error;
       } else if (error?.error) {
         errorMsg = error.error;
       } else if (error?.message) {
         errorMsg = error.message;
       }
+      
       Alert.alert(t('error') || 'Error', errorMsg);
     } finally {
       setIsLoading(false);
@@ -226,23 +268,21 @@ const PaymentScreen = ({ navigation, route }) => {
     
     try {
       const response = await confirmPayment(checkoutId, pin);
-      console.log('[Payment] Confirm response:', response);
       
       if (response.success && response.status === 'processing') {
         setProcessingMessage(t('payment_being_processed') || 'Payment is being processed...');
         
         if (response.receipt_number) {
-          console.log('[Payment] Receipt number from confirm response:', response.receipt_number);
           startReceiptMonitoring(response.receipt_number);
         } else {
           startPolling(checkoutId);
         }
       } else if (response.success && response.receipt_number) {
         setIsProcessingPayment(false);
+        await fetchDashboard();
+        await checkTodayPayment();
         navigation.replace('Receipt', {
           receiptNumber: response.receipt_number,
-          amount: amountToPay,
-          method: selectedMethod,
         });
       } else {
         setIsProcessingPayment(false);
@@ -250,7 +290,6 @@ const PaymentScreen = ({ navigation, route }) => {
         navigation.replace('TraderHome');
       }
     } catch (error) {
-      console.error('[Payment] Confirm error:', error);
       setIsProcessingPayment(false);
       let errorMsg = t('network_error') || 'Network error. Please try again.';
       if (error?.data?.error) {
@@ -303,34 +342,64 @@ const PaymentScreen = ({ navigation, route }) => {
     );
   };
 
+  const getSelectedMethodLogo = () => {
+    const method = PAYMENT_METHODS.find(m => m.id === selectedMethod);
+    if (method?.logo) {
+      return method.logo;
+    }
+    if (selectedMethod && paymentLogos[selectedMethod]) {
+      return paymentLogos[selectedMethod];
+    }
+    return MPesaLogo;
+  };
+
   const getSelectedMethodName = () => {
     const method = PAYMENT_METHODS.find(m => m.id === selectedMethod);
     return method?.name || selectedMethod || 'Unknown';
   };
 
-  const getSelectedMethodLogo = () => {
-    const method = PAYMENT_METHODS.find(m => m.id === selectedMethod);
-    return method?.logo;
-  };
-
-  // ========== CORRECTED: Display based on payment mode ==========
+  // ============================================
+  // AMOUNT DISPLAY LABELS - ONLY AMOUNT
+  // ============================================
   const getAmountLabel = () => {
-    if (isDailyMode) {
-      return t('your_today_levy') || 'Tozo yako ya leo';
+    if (mode === 'daily') {
+      return t('today_levy') || 'Tozo ya Leo';
     } else {
-      return t('amount_to_pay') || 'Amount to Pay';
+      return t('monthly_levy') || 'Tozo ya Mwezi';
     }
   };
 
-  const getAmountSubtext = () => {
-    if (isDailyMode) {
-      return t('daily_amount') || 'Kiasi cha kila siku';
-    } else {
-      return t('for_this_month') || 'Kwa mwezi huu';
-    }
-  };
-  // =============================================================
+  // ============================================
+  // RENDER: ALREADY PAID TODAY - Show on Dashboard
+  // ============================================
+  if (hasPaidToday) {
+    return (
+      <View style={styles.container}>
+        <Header title={t('payment') || 'Payment'} showBack={true} />
+        <View style={styles.alreadyPaidContainer}>
+          <Icon name="check-circle" size={80} color={colors.success || '#28a745'} />
+          <Text style={styles.alreadyPaidTitle}>
+            {t('already_paid') || 'Already Paid Today'}
+          </Text>
+          <Text style={styles.alreadyPaidSubtext}>
+            {t('already_paid_message') || 'You have already paid your levy for today. Thank you!'}
+          </Text>
+          <TouchableOpacity
+            style={styles.goBackButton}
+            onPress={() => navigation.goBack()}
+          >
+            <Text style={styles.goBackButtonText}>
+              {t('go_back') || 'Go Back'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
 
+  // ============================================
+  // RENDER: PROCESSING PAYMENT
+  // ============================================
   if (isProcessingPayment) {
     return (
       <View style={styles.container}>
@@ -345,6 +414,9 @@ const PaymentScreen = ({ navigation, route }) => {
     );
   }
 
+  // ============================================
+  // RENDER: MAIN PAYMENT SCREEN
+  // ============================================
   return (
     <View style={styles.container}>
       <Header title={t('select_payment_method') || 'Select Payment Method'} showBack={true} />
@@ -359,7 +431,7 @@ const PaymentScreen = ({ navigation, route }) => {
           </View>
           <View style={styles.bannerContent}>
             <Text style={styles.bannerTitle}>
-              {isDailyMode ? (t('pay_today_levy') || 'Lipa Tozo ya Leo') : (t('pay_your_levy') || 'Lipa Tozo Yako')}
+              {mode === 'daily' ? (t('pay_today_levy') || 'Lipa Tozo ya Leo') : (t('pay_your_levy') || 'Lipa Tozo Yako')}
             </Text>
             <Text style={styles.bannerSubtitle}>
               {t('complete_payment_message') || 'Kamilisha malipo yako kwa usalama kupitia simu yako'}
@@ -367,28 +439,31 @@ const PaymentScreen = ({ navigation, route }) => {
           </View>
         </View>
 
-        {/* ========== AMOUNT CARD - CORRECTED DISPLAY ========== */}
+        {/* ============================================
+            AMOUNT CARD - ONLY AMOUNT, NO CATEGORY/RATE
+            ============================================ */}
         <View style={styles.amountCard}>
           <Text style={styles.amountLabel}>{getAmountLabel()}</Text>
           <Text style={styles.amountValue}>{amountToPay?.toLocaleString()} TZS</Text>
-          <Text style={styles.amountSubtext}>{getAmountSubtext()}</Text>
           
-          {/* Show monthly total for daily mode users */}
-          {isDailyMode && monthlyTotalAmount && (
-            <Text style={styles.monthlyTotalText}>
-              {t('total_for_month') || 'Jumla ya mwezi'}: {monthlyTotalAmount?.toLocaleString()} TZS
-            </Text>
+          {mode === 'daily' && monthlyTotal && (
+            <View style={styles.monthlyTotalContainer}>
+              <Text style={styles.monthlyTotalText}>
+                {t('total_for_month') || 'Jumla ya Mwezi'}: {monthlyTotal?.toLocaleString()} TZS
+              </Text>
+            </View>
           )}
         </View>
-        {/* ==================================================== */}
+        {/* ============================================ */}
 
         <Text style={styles.sectionTitle}>{t('select_payment_method') || 'Chagua Njia ya Kulipa'}</Text>
         
         {PAYMENT_METHODS.map((method) => (
           <PaymentMethodCard
             key={method.id}
+            id={method.id}
             name={method.name}
-            logo={method.logo}
+            logo={method.logo || paymentLogos[method.id] || MPesaLogo}
             selected={selectedMethod === method.id}
             onPress={() => handleSelectMethod(method.id)}
           />
@@ -415,7 +490,7 @@ const PaymentScreen = ({ navigation, route }) => {
         </TouchableOpacity>
       </ScrollView>
 
-      {/* PIN Modal - Same as before */}
+      {/* PIN Modal */}
       <Modal
         visible={showPinModal}
         transparent
@@ -437,9 +512,9 @@ const PaymentScreen = ({ navigation, route }) => {
               <View style={styles.modalAmountCard}>
                 <Text style={styles.modalAmountLabel}>{t('amount') || 'Kiasi'}</Text>
                 <Text style={styles.modalAmount}>{amountToPay?.toLocaleString()} TZS</Text>
-                {isDailyMode && monthlyTotalAmount && (
+                {mode === 'daily' && monthlyTotal && (
                   <Text style={styles.modalAmountSubtext}>
-                    {t('total_for_month') || 'Jumla ya mwezi'}: {monthlyTotalAmount?.toLocaleString()} TZS
+                    {t('total_for_month') || 'Jumla ya Mwezi'}: {monthlyTotal?.toLocaleString()} TZS
                   </Text>
                 )}
               </View>

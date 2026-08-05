@@ -1,3 +1,5 @@
+// src/screens/appeal/AppealDetailScreen.style.js - FULL CLEAN VERSION
+
 import { StyleSheet } from 'react-native';
 import { colors } from '../../config/colors';
 import { typography } from '../../config/typography';
@@ -8,8 +10,10 @@ export const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.gray100,
   },
-  
-  // BANNER SECTION - Same as PaymentHistoryScreen
+
+  // ============================================
+  // BANNER SECTION
+  // ============================================
   bannerContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -45,11 +49,10 @@ export const styles = StyleSheet.create({
     color: colors.gray600,
     textDecorationLine: 'none',
   },
-  
-  scrollContent: {
-    padding: spacing.base,
-    paddingBottom: spacing.xxxl,
-  },
+
+  // ============================================
+  // LOADING
+  // ============================================
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
@@ -62,6 +65,46 @@ export const styles = StyleSheet.create({
     color: colors.gray600,
     marginTop: spacing.md,
   },
+
+  // ============================================
+  // ERROR
+  // ============================================
+  errorContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: spacing.xl,
+    backgroundColor: colors.white,
+  },
+  errorTitle: {
+    fontFamily: typography.fontFamily.semiBold,
+    fontSize: typography.sizes.xl,
+    color: colors.textPrimary,
+    marginTop: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  errorText: {
+    fontFamily: typography.fontFamily.regular,
+    fontSize: typography.sizes.body,
+    color: colors.gray600,
+    textAlign: 'center',
+    marginBottom: spacing.xl,
+  },
+  errorButton: {
+    minWidth: 150,
+  },
+
+  // ============================================
+  // SCROLL CONTENT
+  // ============================================
+  scrollContent: {
+    padding: spacing.base,
+    paddingBottom: spacing.xxxl,
+  },
+
+  // ============================================
+  // STATUS HEADER
+  // ============================================
   statusHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -85,8 +128,18 @@ export const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.medium,
     fontSize: typography.sizes.small,
     color: colors.gray600,
-    marginBottom: 4,
+    marginBottom: spacing.xs,
   },
+  autoResolveReason: {
+    fontFamily: typography.fontFamily.regular,
+    fontSize: typography.sizes.caption,
+    color: colors.primary,
+    marginTop: spacing.xs,
+  },
+
+  // ============================================
+  // DETAILS CARD
+  // ============================================
   detailsCard: {
     backgroundColor: colors.white,
     padding: spacing.lg,
@@ -103,16 +156,20 @@ export const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     marginBottom: spacing.sm,
+    flexWrap: 'wrap',
   },
   detailLabel: {
     fontFamily: typography.fontFamily.medium,
     fontSize: typography.sizes.small,
     color: colors.gray600,
+    minWidth: 100,
   },
   detailValue: {
     fontFamily: typography.fontFamily.regular,
     fontSize: typography.sizes.small,
     color: colors.textPrimary,
+    flex: 1,
+    textAlign: 'right',
   },
   divider: {
     height: 1,
@@ -131,17 +188,81 @@ export const styles = StyleSheet.create({
     color: colors.gray700,
     lineHeight: 22,
   },
+
+  // ============================================
+  // ESCALATION CARD
+  // ============================================
+  escalationCard: {
+    backgroundColor: colors.warningBg,
+    padding: spacing.md,
+    borderRadius: spacing.radius.lg,
+    marginBottom: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.warningLight,
+  },
+  escalationHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: spacing.xs,
+    gap: spacing.sm,
+  },
+  escalationTitle: {
+    fontFamily: typography.fontFamily.semiBold,
+    fontSize: typography.sizes.body,
+    color: colors.warning,
+  },
+  escalationLevel: {
+    fontFamily: typography.fontFamily.medium,
+    fontSize: typography.sizes.small,
+    color: colors.gray700,
+    marginBottom: spacing.xs,
+  },
+  escalationReason: {
+    fontFamily: typography.fontFamily.regular,
+    fontSize: typography.sizes.small,
+    color: colors.gray600,
+    marginBottom: spacing.xs,
+  },
+  escalationDate: {
+    fontFamily: typography.fontFamily.regular,
+    fontSize: typography.sizes.caption,
+    color: colors.gray500,
+  },
+
+  // ============================================
+  // EVIDENCE CARD
+  // ============================================
   evidenceCard: {
     backgroundColor: colors.white,
     padding: spacing.lg,
     borderRadius: spacing.radius.lg,
     marginBottom: spacing.md,
   },
-  resolutionCard: {
+  noEvidenceCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: colors.white,
     padding: spacing.lg,
     borderRadius: spacing.radius.lg,
     marginBottom: spacing.md,
+    gap: spacing.sm,
+  },
+  noEvidenceText: {
+    fontFamily: typography.fontFamily.regular,
+    fontSize: typography.sizes.body,
+    color: colors.gray400,
+  },
+
+  // ============================================
+  // RESOLUTION CARD
+  // ============================================
+  resolutionCard: {
+    backgroundColor: colors.successBg,
+    padding: spacing.lg,
+    borderRadius: spacing.radius.lg,
+    marginBottom: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.successLight,
   },
   resolutionLabel: {
     fontFamily: typography.fontFamily.medium,
@@ -155,12 +276,17 @@ export const styles = StyleSheet.create({
     color: colors.gray700,
     lineHeight: 22,
   },
-  resolvedBy: {
-    fontFamily: typography.fontFamily.regular,
-    fontSize: typography.sizes.caption,
-    color: colors.gray500,
-    marginTop: spacing.md,
+
+  // ============================================
+  // CANCEL BUTTON
+  // ============================================
+  cancelButton: {
+    marginBottom: spacing.md,
   },
+
+  // ============================================
+  // CONTACT CARD
+  // ============================================
   contactCard: {
     flexDirection: 'row',
     alignItems: 'center',

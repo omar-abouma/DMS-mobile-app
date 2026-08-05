@@ -1,32 +1,58 @@
-// src/services/appeal.js
+// src/services/appeal.js - FIXED
 
 import { get, post } from './fetchClient';
 
 export const appealService = {
-  // Get all appeals for current trader
-  getList: async () => {
-    return await get('/appeal/list/');
+  getList: async (status = null) => {
+    let url = '/appeal/list/';
+    if (status) url += `?status=${status}`;
+    return await get(url);
   },
-  
-  // Get single appeal details
+
   getDetail: async (appealId) => {
     return await get(`/appeal/${appealId}/`);
   },
-  
-  // Submit new appeal with evidence
+
+  // ✅ FIXED - Remove headers object entirely
   submit: async (formData) => {
-    return await post('/appeal/submit/', formData, {
-      headers: { 'Content-Type': undefined },
-    });
+    // IMPORTANT: Pass NO headers - let fetchClient handle everything
+    return await post('/appeal/submit/', formData);
   },
-  
-  // Upload evidence for existing appeal
+
+  // ✅ FIXED - Remove headers object entirely
   uploadEvidence: async (appealId, evidence) => {
     const formData = new FormData();
-    formData.append('evidence', evidence);
-    
-    return await post(`/appeal/${appealId}/evidence/`, formData, {
-      headers: { 'Content-Type': undefined },
+    formData.append('evidence', {
+      uri: evidence.uri,
+      type: evidence.type || 'image/jpeg',
+      name: evidence.fileName || 'evidence.jpg',
     });
+    return await post(`/appeal/${appealId}/evidence/`, formData);
+  },
+
+  cancel: async (appealId) => {
+    return await post(`/appeal/${appealId}/cancel/`);
+  },
+
+  submitExcuse: async (data) => {
+    const formData = new FormData();
+    formData.append('appeal_type', 'excuse_request');
+    formData.append('written_reason', data.reason);
+
+    if (data.evidence) {
+      formData.append('evidence', {
+        uri: data.evidence.uri,
+        type: data.evidence.type || 'image/jpeg',
+        name: data.evidence.fileName || 'evidence.jpg',
+      });
+    }
+
+    if (data.affectedDays && data.affectedDays.length > 0) {
+      formData.append('affected_days', JSON.stringify(data.affectedDays));
+    }
+
+    return await post('/appeal/submit/', formData);
   },
 };
+
+export default appealService;

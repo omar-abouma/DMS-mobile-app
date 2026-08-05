@@ -1,3 +1,5 @@
+// src/screens/appeals/AppealListScreen.style.js - COMPLETE CORRECTED VERSION
+
 import { StyleSheet } from 'react-native';
 import { colors } from '../../config/colors';
 import { typography } from '../../config/typography';
@@ -9,7 +11,9 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.gray100,
   },
   
-  // BANNER SECTION - Same as PaymentHistoryScreen
+  // ============================================
+  // BANNER SECTION
+  // ============================================
   bannerContainer: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -46,6 +50,9 @@ export const styles = StyleSheet.create({
     textDecorationLine: 'none',
   },
   
+  // ============================================
+  // LOADING
+  // ============================================
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
@@ -58,6 +65,38 @@ export const styles = StyleSheet.create({
     color: colors.gray600,
     marginTop: spacing.md,
   },
+  
+  // ============================================
+  // ERROR
+  // ============================================
+  errorContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: spacing.xl,
+    backgroundColor: colors.white,
+  },
+  errorTitle: {
+    fontFamily: typography.fontFamily.semiBold,
+    fontSize: typography.sizes.xl,
+    color: colors.textPrimary,
+    marginTop: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  errorText: {
+    fontFamily: typography.fontFamily.regular,
+    fontSize: typography.sizes.body,
+    color: colors.gray600,
+    textAlign: 'center',
+    marginBottom: spacing.xl,
+  },
+  errorButton: {
+    minWidth: 150,
+  },
+  
+  // ============================================
+  // HEADER ACTIONS
+  // ============================================
   headerActions: {
     paddingHorizontal: spacing.base,
     paddingVertical: spacing.md,
@@ -65,6 +104,10 @@ export const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: colors.gray200,
   },
+  
+  // ============================================
+  // FILTER TABS
+  // ============================================
   filterContainer: {
     flexDirection: 'row',
     backgroundColor: colors.white,
@@ -92,10 +135,23 @@ export const styles = StyleSheet.create({
     color: colors.primary,
     fontFamily: typography.fontFamily.semiBold,
   },
+  
+  // ============================================
+  // LIST
+  // ============================================
   listContent: {
     padding: spacing.base,
+    paddingBottom: spacing.xxl,
     flexGrow: 1,
   },
+  emptyListContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
+  
+  // ============================================
+  // APPEAL ITEM
+  // ============================================
   appealItem: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -131,6 +187,8 @@ export const styles = StyleSheet.create({
     fontFamily: typography.fontFamily.semiBold,
     fontSize: typography.sizes.body,
     color: colors.textPrimary,
+    flex: 1,
+    marginRight: spacing.sm,
   },
   appealReason: {
     fontFamily: typography.fontFamily.regular,
@@ -139,11 +197,35 @@ export const styles = StyleSheet.create({
     marginBottom: 4,
     lineHeight: 18,
   },
+  appealMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+  },
   appealDate: {
     fontFamily: typography.fontFamily.regular,
     fontSize: typography.sizes.caption,
     color: colors.gray500,
   },
+  daysBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.primaryBg,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: spacing.radius.sm,
+    marginLeft: spacing.sm,
+  },
+  daysBadgeText: {
+    fontFamily: typography.fontFamily.medium,
+    fontSize: typography.sizes.caption,
+    color: colors.primary,
+    marginLeft: 2,
+  },
+  
+  // ============================================
+  // EMPTY STATE
+  // ============================================
   emptyContainer: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -162,8 +244,25 @@ export const styles = StyleSheet.create({
     color: colors.gray500,
     textAlign: 'center',
     marginBottom: spacing.xl,
+    paddingHorizontal: spacing.xl,
   },
   emptyButton: {
     minWidth: 180,
+  },
+  
+  // ============================================
+  // FOOTER LOADER
+  // ============================================
+  footerLoader: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: spacing.md,
+  },
+  footerText: {
+    fontFamily: typography.fontFamily.regular,
+    fontSize: typography.sizes.small,
+    color: colors.gray500,
+    marginLeft: spacing.sm,
   },
 });

@@ -137,13 +137,15 @@ const DashboardScreen = ({ navigation }) => {
           categoryPercent={categoryPercent}
         />
 
-        {/* Payment Box - Changes to paid state when hasPaidToday is true */}
-        <PaymentBox 
-          amount={todayLevy}
-          onPress={handlePay}
-          isLoading={false}
-          isPaid={hasPaidToday}
-        />
+        {/* Payment Box - With margin top only */}
+        <View style={styles.paymentBoxContainer}>
+          <PaymentBox 
+            amount={todayLevy}
+            onPress={handlePay}
+            isLoading={false}
+            isPaid={hasPaidToday}
+          />
+        </View>
 
         {/* Quick Actions */}
         <View style={styles.quickActionsSection}>

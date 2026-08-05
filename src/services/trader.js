@@ -1,8 +1,12 @@
-// src/services/trader.js
+// src/services/trader.js - COMPLETE UPDATED FILE
 
-import { get, put, del } from './fetchClient';
+import { get, put, post, del } from './fetchClient';
 
 export const traderService = {
+  // ============================================
+  // DASHBOARD & PROFILE
+  // ============================================
+  
   // Get trader dashboard data
   getDashboard: async () => {
     return await get('/trader/dashboard/');
@@ -23,6 +27,11 @@ export const traderService = {
     return await get('/trader/id-card/');
   },
   
+  // Generate ID card
+  generateIdCard: async () => {
+    return await post('/trader/id-card/generate/');
+  },
+  
   // Change PIN
   changePin: async (currentPin, newPin) => {
     return await put('/trader/change-pin/', {
@@ -32,12 +41,29 @@ export const traderService = {
     });
   },
   
-  // Get all notifications
-  getNotifications: async () => {
-    return await get('/trader/notifications/');
+  // Get trader category info
+  getCategoryInfo: async () => {
+    return await get('/trader/category/');
   },
   
-  // Mark notification as read
+  // ============================================
+  // TRADER NOTIFICATIONS (NEW - Using NotificationLog)
+  // ============================================
+  
+  // Get all notifications with pagination
+  getNotifications: async (page = 1, pageSize = 20, channel = null, type = null) => {
+    let url = `/trader/notifications/?page=${page}&page_size=${pageSize}`;
+    if (channel) url += `&channel=${channel}`;
+    if (type) url += `&type=${type}`;
+    return await get(url);
+  },
+  
+  // Get single notification details (marks as read automatically)
+  getNotificationDetail: async (notificationId) => {
+    return await get(`/trader/notifications/${notificationId}/`);
+  },
+  
+  // Mark a single notification as read
   markNotificationRead: async (notificationId) => {
     return await put(`/trader/notifications/${notificationId}/read/`);
   },
@@ -47,18 +73,26 @@ export const traderService = {
     return await put('/trader/notifications/mark-all-read/');
   },
   
+  // Get unread notification count (for badge)
+  getUnreadNotificationCount: async () => {
+    return await get('/trader/notifications/unread/');
+  },
+  
   // Delete all read notifications
   deleteReadNotifications: async () => {
     return await del('/trader/notifications/delete-read/');
   },
   
-  // Get unread notifications count
-  getUnreadNotificationCount: async () => {
-    return await get('/trader/notifications/unread/');
-  },
+  // ============================================
+  // LOCATION TRACKING (NEW)
+  // ============================================
   
-  // Get trader category info
-  getCategoryInfo: async () => {
-    return await get('/trader/category/');
+  // Update trader location (real-time)
+  updateLocation: async (latitude, longitude, accuracy = 0) => {
+    return await post('/trader/location/update/', {
+      latitude,
+      longitude,
+      accuracy,
+    });
   },
 };

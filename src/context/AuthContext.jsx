@@ -1,4 +1,6 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
+// src/context/AuthContext.jsx - FIXED ESLINT ERROR
+
+import React, { createContext, useState, useContext, useEffect, useRef, useCallback } from 'react';
 import { storage } from '../services/storage';
 import { STORAGE_KEYS } from '../config/constants';
 import { authService } from '../services/auth';
@@ -9,11 +11,93 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  
+  const isLoggingOutRef = useRef(false);
+  const checkIntervalRef = useRef(null);
 
+  // ============================================
+  // HANDLE SESSION EXPIRED - Defined first
+  // ============================================
+  const handleSessionExpired = useCallback(async () => {
+    // Prevent multiple simultaneous logout calls
+    if (isLoggingOutRef.current) return;
+    
+    isLoggingOutRef.current = true;
+    setIsLoggingOut(true);
+    
+    try {
+      console.log('🔴 Session expired - logging out automatically');
+      
+      // Clear storage
+      await storage.clearAuthData();
+      
+      // Reset state
+      setUser(null);
+      setIsAuthenticated(false);
+      setSessionExpired(true);
+      
+      // Clear interval
+      if (checkIntervalRef.current) {
+        clearInterval(checkIntervalRef.current);
+        checkIntervalRef.current = null;
+      }
+    } catch (error) {
+      console.error('Session expired error:', error);
+    } finally {
+      setIsLoggingOut(false);
+      isLoggingOutRef.current = false;
+    }
+  }, []); // Empty dependency array - no external dependencies
+
+  // ============================================
+  // LOAD USER ON MOUNT
+  // ============================================
   useEffect(() => {
     loadUser();
+    return () => {
+      // Cleanup interval on unmount
+      if (checkIntervalRef.current) {
+        clearInterval(checkIntervalRef.current);
+        checkIntervalRef.current = null;
+      }
+    };
   }, []);
 
+  // ============================================
+  // START PERIODIC TOKEN CHECK WHEN AUTHENTICATED
+  // ============================================
+  useEffect(() => {
+    if (isAuthenticated) {
+      // Check token every 15 seconds
+      checkIntervalRef.current = setInterval(async () => {
+        const token = await storage.get(STORAGE_KEYS.ACCESS_TOKEN);
+        if (!token && isAuthenticated && !isLoggingOutRef.current) {
+          // Token was cleared - session expired
+          console.log('🔴 Token missing - session expired');
+          await handleSessionExpired();
+        }
+      }, 15000); // Check every 15 seconds
+    } else {
+      // Clear interval when not authenticated
+      if (checkIntervalRef.current) {
+        clearInterval(checkIntervalRef.current);
+        checkIntervalRef.current = null;
+      }
+    }
+    
+    return () => {
+      if (checkIntervalRef.current) {
+        clearInterval(checkIntervalRef.current);
+        checkIntervalRef.current = null;
+      }
+    };
+  }, [isAuthenticated, handleSessionExpired]); // ✅ Fixed: Added handleSessionExpired
+
+  // ============================================
+  // LOAD USER FROM STORAGE
+  // ============================================
   const loadUser = async () => {
     try {
       const userData = await storage.get(STORAGE_KEYS.USER_DATA);
@@ -22,14 +106,30 @@ export const AuthProvider = ({ children }) => {
       if (userData && token) {
         setUser(userData);
         setIsAuthenticated(true);
+        setSessionExpired(false);
+      } else {
+        setUser(null);
+        setIsAuthenticated(false);
       }
     } catch (error) {
       console.error('Load user error:', error);
+      setUser(null);
+      setIsAuthenticated(false);
     } finally {
       setIsLoading(false);
     }
   };
 
+  // ============================================
+  // CLEAR SESSION EXPIRED FLAG
+  // ============================================
+  const clearSessionExpired = useCallback(() => {
+    setSessionExpired(false);
+  }, []);
+
+  // ============================================
+  // LOGIN
+  // ============================================
   const login = async (identifier, pin) => {
     try {
       const data = await authService.login(identifier, pin);
@@ -40,6 +140,9 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  // ============================================
+  // VERIFY OTP
+  // ============================================
   const verifyOTP = async (userId, otpCode) => {
     try {
       const data = await authService.verifyOTP(userId, otpCode, 'login');
@@ -70,6 +173,7 @@ export const AuthProvider = ({ children }) => {
           email: data.email,
         });
         setIsAuthenticated(true);
+        setSessionExpired(false);
       }
 
       return data;
@@ -79,6 +183,9 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  // ============================================
+  // RESEND OTP
+  // ============================================
   const resendOTP = async (userId, otpType = 'login') => {
     try {
       const data = await authService.resendOTP(userId, otpType);
@@ -89,6 +196,9 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  // ============================================
+  // REGISTER
+  // ============================================
   const register = async (formData) => {
     try {
       console.log('📤 AuthContext: Sending registration request');
@@ -97,11 +207,13 @@ export const AuthProvider = ({ children }) => {
       return data;
     } catch (error) {
       console.error('❌ AuthContext Register error:', error);
-      // Preserve error details
       throw error;
     }
   };
 
+  // ============================================
+  // FORGOT PIN
+  // ============================================
   const forgotPin = async (identifier) => {
     try {
       const data = await authService.forgotPin(identifier);
@@ -112,6 +224,9 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  // ============================================
+  // RESET PIN
+  // ============================================
   const resetPin = async (userId, otpCode, newPin) => {
     try {
       const data = await authService.resetPin(userId, otpCode, newPin);
@@ -122,53 +237,111 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  // ============================================
+  // LOGOUT - Manual logout
+  // ============================================
   const logout = async () => {
+    if (isLoggingOutRef.current) return;
+    
+    isLoggingOutRef.current = true;
+    setIsLoggingOut(true);
+    
     try {
-      await authService.logout();
-    } catch (error) {
-      console.error('Logout API error:', error);
-    } finally {
+      // Try to call logout API
+      try {
+        await authService.logout();
+      } catch (error) {
+        console.error('Logout API error:', error);
+      }
+      
+      // Clear storage
       await storage.clearAuthData();
+      
+      // Reset state
       setUser(null);
       setIsAuthenticated(false);
+      setSessionExpired(false);
+      
+      // Clear interval
+      if (checkIntervalRef.current) {
+        clearInterval(checkIntervalRef.current);
+        checkIntervalRef.current = null;
+      }
+    } catch (error) {
+      console.error('Logout error:', error);
+    } finally {
+      setIsLoggingOut(false);
+      isLoggingOutRef.current = false;
     }
   };
 
+  // ============================================
+  // UPDATE USER DATA
+  // ============================================
   const updateUserData = (updates) => {
     const updatedUser = { ...user, ...updates };
     setUser(updatedUser);
     storage.set(STORAGE_KEYS.USER_DATA, updatedUser);
   };
 
-  // Helper to check if user has specific permission
+  // ============================================
+  // CHECK SESSION - Validate token is still present
+  // ============================================
+  const checkSession = async () => {
+    try {
+      const token = await storage.get(STORAGE_KEYS.ACCESS_TOKEN);
+      if (!token && isAuthenticated) {
+        await handleSessionExpired();
+        return false;
+      }
+      return !!token;
+    } catch (error) {
+      await handleSessionExpired();
+      return false;
+    }
+  };
+
+  // ============================================
+  // HELPER: Check if user has specific permission
+  // ============================================
   const hasPermission = (permission) => {
     if (!user) return false;
     return user.permissions?.includes(permission) || false;
   };
 
-  // Helper to get user type
+  // ============================================
+  // HELPER: Get user type
+  // ============================================
   const getUserType = () => {
     return user?.user_type || null;
   };
 
+  // ============================================
+  // CONTEXT VALUE
+  // ============================================
+  const value = {
+    user,
+    isLoading,
+    isAuthenticated,
+    sessionExpired,
+    isLoggingOut,
+    login,
+    verifyOTP,
+    resendOTP,
+    register,
+    forgotPin,
+    resetPin,
+    logout,
+    updateUserData,
+    hasPermission,
+    getUserType,
+    checkSession,
+    clearSessionExpired,
+    handleSessionExpired,
+  };
+
   return (
-    <AuthContext.Provider
-      value={{
-        user,
-        isLoading,
-        isAuthenticated,
-        login,
-        verifyOTP,
-        resendOTP,
-        register,
-        forgotPin,
-        resetPin,
-        logout,
-        updateUserData,
-        hasPermission,
-        getUserType,
-      }}
-    >
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   );

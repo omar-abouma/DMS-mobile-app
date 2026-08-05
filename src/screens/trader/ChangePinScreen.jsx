@@ -1,3 +1,5 @@
+// src/screens/trader/ChangePinScreen.jsx
+
 import React, { useState } from 'react';
 import {
   View,
@@ -30,12 +32,16 @@ const ChangePinScreen = ({ navigation }) => {
       newErrors.currentPin = t('current_pin_required');
     } else if (currentPin.length !== 4) {
       newErrors.currentPin = t('pin_length_error');
+    } else if (!/^\d{4}$/.test(currentPin)) {
+      newErrors.currentPin = t('pin_digit_error');
     }
     
     if (!newPin) {
       newErrors.newPin = t('new_pin_required');
     } else if (newPin.length !== 4) {
       newErrors.newPin = t('pin_length_error');
+    } else if (!/^\d{4}$/.test(newPin)) {
+      newErrors.newPin = t('pin_digit_error');
     }
     
     if (!confirmPin) {
@@ -44,7 +50,7 @@ const ChangePinScreen = ({ navigation }) => {
       newErrors.confirmPin = t('pin_mismatch');
     }
     
-    if (currentPin && newPin && currentPin === newPin) {
+    if (currentPin && newPin && currentPin === newPin && currentPin.length === 4) {
       newErrors.newPin = t('pin_same_as_current');
     }
     
@@ -63,15 +69,59 @@ const ChangePinScreen = ({ navigation }) => {
         confirm_pin: confirmPin,
       });
       
+      console.log('✅ PIN Change Response:', response.data);
+      
       if (response.data.success) {
-        Alert.alert(t('success'), t('pin_changed'), [
-          { text: t('ok'), onPress: () => navigation.goBack() }
-        ]);
+        Alert.alert(
+          t('success'), 
+          t('pin_changed'), 
+          [
+            { 
+              text: t('ok'), 
+              onPress: () => {
+                // Clear form
+                setCurrentPin('');
+                setNewPin('');
+                setConfirmPin('');
+                navigation.goBack();
+              }
+            }
+          ]
+        );
       } else {
-        Alert.alert(t('error'), response.data.error || t('pin_change_failed'));
+        // Handle field-specific errors
+        const errorMsg = response.data.error || t('pin_change_failed');
+        const field = response.data.field;
+        
+        if (field === 'current_pin') {
+          setErrors({ ...errors, currentPin: errorMsg });
+        } else if (field === 'new_pin') {
+          setErrors({ ...errors, newPin: errorMsg });
+        } else if (field === 'confirm_pin') {
+          setErrors({ ...errors, confirmPin: errorMsg });
+        } else {
+          Alert.alert(t('error'), errorMsg);
+        }
       }
     } catch (error) {
-      Alert.alert(t('error'), t('network_error'));
+      console.error('❌ PIN Change Error:', error);
+      
+      // Handle different error types
+      if (error.response) {
+        // Server responded with error
+        const data = error.response.data;
+        if (data.field && data.error) {
+          setErrors({ ...errors, [data.field]: data.error });
+        } else {
+          Alert.alert(t('error'), data.error || t('pin_change_failed'));
+        }
+      } else if (error.request) {
+        // Request made but no response
+        Alert.alert(t('error'), t('network_error'));
+      } else {
+        // Other errors
+        Alert.alert(t('error'), t('pin_change_failed'));
+      }
     } finally {
       setIsLoading(false);
     }

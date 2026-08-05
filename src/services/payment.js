@@ -1,27 +1,25 @@
-// src/services/payment.js
+// src/services/payment.js - COMPLETE UPDATED FILE
 
 import { get, post, getBlob } from './fetchClient';
 
 export const paymentService = {
-  // Submit monthly declaration
-  submitDeclaration: async (month, year, declaredSales, daysInMonth = 30) => {
-    return await post('/declaration/submit/', {
-      month,
-      year,
-      declared_sales: declaredSales,
-      days_in_month: daysInMonth,
-    });
-  },
+  // ============================================
+  // DECLARATION (Fixed Levy - No submit)
+  // ============================================
   
-  // Get current month declaration status
+  // Get current month declaration status (handles fixed levy)
   getCurrentDeclaration: async () => {
     return await get('/declaration/current/');
   },
   
-  // Get declaration history
+  // Get declaration history (includes fixed levy)
   getDeclarationHistory: async () => {
     return await get('/declaration/history/');
   },
+  
+  // ============================================
+  // PAYMENT
+  // ============================================
   
   // Initiate payment via Levypesa
   initiatePayment: async (amount, phoneNumber) => {
@@ -49,12 +47,21 @@ export const paymentService = {
     return await get('/payment/history/');
   },
   
+  // Check if trader has paid today
+  checkTodayPaymentStatus: async () => {
+    return await get('/payment/today-status/');
+  },
+  
+  // ============================================
+  // RECEIPT
+  // ============================================
+  
   // Get receipt by number (returns data + HTML)
   getReceipt: async (receiptNumber) => {
     return await get(`/receipt/${receiptNumber}/`);
   },
   
-  // Download receipt PDF (returns blob for file download) - FIXED
+  // Download receipt PDF (returns blob for file download)
   downloadReceiptPDF: async (receiptNumber) => {
     console.log(`[paymentService] Downloading PDF for receipt: ${receiptNumber}`);
     try {
@@ -64,10 +71,5 @@ export const paymentService = {
       console.error('[paymentService] PDF download error:', error);
       throw error;
     }
-  },
-  
-  // Check if trader has paid today
-  checkTodayPaymentStatus: async () => {
-    return await get('/payment/today-status/');
   },
 };

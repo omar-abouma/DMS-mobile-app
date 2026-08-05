@@ -1,3 +1,5 @@
+// src/screens/auth/RegisterScreen.js - UPDATED VERSION
+
 import React, { useState } from 'react';
 import {
   View,
@@ -19,15 +21,17 @@ import { useLanguage } from '../../hooks/useLanguage';
 import { styles } from './RegisterScreen.style';
 import { colors } from '../../config/colors';
 import { isValidPhone, isValidEmail } from '../../utils/validators';
+import { BUSINESS_TYPES, PHYSICAL_SETUP_TYPES } from '../../config/constants';
 
 const RegisterScreen = ({ navigation }) => {
   const { register } = useAuth();
   const { t } = useLanguage();
   
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   
+  // ============================================
+  // REMOVED: pin and confirmPin states (System generates PIN)
+  // ============================================
   const [fullName, setFullName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [email, setEmail] = useState('');
@@ -35,8 +39,6 @@ const RegisterScreen = ({ navigation }) => {
   const [physicalSetup, setPhysicalSetup] = useState('');
   const [estimatedSales, setEstimatedSales] = useState('');
   const [location, setLocation] = useState('');
-  const [pin, setPin] = useState('');
-  const [confirmPin, setConfirmPin] = useState('');
   
   const [photo, setPhoto] = useState(null);
   const [photoError, setPhotoError] = useState(null);
@@ -45,19 +47,9 @@ const RegisterScreen = ({ navigation }) => {
   const [agreeTerms, setAgreeTerms] = useState(false);
   const [errors, setErrors] = useState({});
 
-  // Options with correct values for backend
-  const businessTypeOptions = [
-    { value: 'machiga', label: 'Machiga (Mobile Vendor)' },
-    { value: 'market_stall', label: 'Market Stall' },
-    { value: 'food_vendor', label: 'Food Vendor' },
-    { value: 'other', label: 'Other' },
-  ];
-
-  const physicalSetupOptions = [
-    { value: 'makeshift', label: 'Makeshift/Street' },
-    { value: 'market_stall', label: 'Market Stall' },
-    { value: 'permanent', label: 'Permanent Shop' },
-  ];
+  // Use constants from config
+  const businessTypeOptions = BUSINESS_TYPES;
+  const physicalSetupOptions = PHYSICAL_SETUP_TYPES;
 
   const handlePhotoUpload = () => {
     const options = {
@@ -98,7 +90,6 @@ const RegisterScreen = ({ navigation }) => {
     });
   };
 
-  // FIXED: Corrected handleChange function with proper syntax
   const handleChange = (field, value) => {
     switch (field) {
       case 'full_name':
@@ -115,12 +106,6 @@ const RegisterScreen = ({ navigation }) => {
         break;
       case 'location':
         setLocation(value);
-        break;
-      case 'pin':
-        setPin(value);
-        break;
-      case 'confirm_pin':
-        setConfirmPin(value);
         break;
       default:
         break;
@@ -158,14 +143,6 @@ const RegisterScreen = ({ navigation }) => {
     if (!location.trim()) {
       newErrors.location = t('location_required') || 'Location is required';
     }
-    if (!pin) {
-      newErrors.pin = t('pin_required') || 'PIN is required';
-    } else if (pin.length !== 4) {
-      newErrors.pin = t('pin_length_error') || 'PIN must be 4 digits';
-    }
-    if (pin !== confirmPin) {
-      newErrors.confirm_pin = t('pin_mismatch') || 'PINs do not match';
-    }
     if (!agreeTerms) {
       newErrors.terms = t('terms_required') || 'You must agree to the terms';
     }
@@ -190,58 +167,107 @@ const RegisterScreen = ({ navigation }) => {
     setIsLoading(true);
     
     try {
+      // ============================================
+      // REMOVED: pin and confirm_pin (System generates)
+      // ============================================
       const formData = new FormData();
-      formData.append('full_name', fullName);
-      formData.append('phone_number', phoneNumber);
-      formData.append('email', email || '');
+      formData.append('full_name', fullName.trim());
+      formData.append('phone_number', phoneNumber.trim());
+      formData.append('email', email.trim() || '');
       formData.append('business_type', businessType);
       formData.append('physical_setup', physicalSetup);
       formData.append('estimated_sales', estimatedSales);
-      formData.append('location', location);
-      formData.append('pin', pin);
-      formData.append('confirm_pin', confirmPin);
+      formData.append('location', location.trim());
       
+      // Add photo if exists
       if (photo) {
         const uriParts = photo.uri.split('.');
         const fileType = uriParts[uriParts.length - 1];
+        const fileName = photo.fileName || `photo_${Date.now()}.${fileType}`;
         
         formData.append('photo', {
           uri: Platform.OS === 'ios' ? photo.uri.replace('file://', '') : photo.uri,
           type: photo.type || `image/${fileType}`,
-          name: photo.fileName || `photo_${Date.now()}.${fileType}`,
+          name: fileName,
         });
       }
       
-      console.log('Sending registration with formData');
-      console.log('Photo included:', !!photo);
+      console.log('📝 Registering with data:');
+      console.log('  Full Name:', fullName);
+      console.log('  Phone:', phoneNumber);
+      console.log('  Email:', email);
+      console.log('  Business Type:', businessType);
+      console.log('  Physical Setup:', physicalSetup);
+      console.log('  Estimated Sales:', estimatedSales);
+      console.log('  Location:', location);
+      console.log('  Photo included:', !!photo);
       
+      // Call register API (PIN is generated by backend)
       const response = await register(formData);
+      
+      console.log('📝 Registration response:', response);
       
       if (response.success) {
         Alert.alert(
           t('registration_success') || 'Registration Successful',
-          t('registration_success_message') || 'Your account has been created successfully!',
+          t('registration_success_message') || 'Your account has been created successfully! A PIN has been sent to your phone.',
           [{ 
             text: t('ok') || 'OK', 
             onPress: () => navigation.replace('OtpVerification', { 
               userId: response.user_id, 
-              identifier: phoneNumber 
+              identifier: phoneNumber.trim(),
+              userType: 'trader'
             })
           }]
         );
       } else {
         let errorMessage = t('registration_failed') || 'Registration failed';
+        
         if (response.errors) {
-          const firstErrorKey = Object.keys(response.errors)[0];
-          if (firstErrorKey && response.errors[firstErrorKey] && response.errors[firstErrorKey][0]) {
-            errorMessage = response.errors[firstErrorKey][0];
+          if (typeof response.errors === 'object') {
+            const firstKey = Object.keys(response.errors)[0];
+            if (firstKey && response.errors[firstKey]) {
+              if (Array.isArray(response.errors[firstKey])) {
+                errorMessage = response.errors[firstKey][0];
+              } else if (typeof response.errors[firstKey] === 'string') {
+                errorMessage = response.errors[firstKey];
+              } else {
+                errorMessage = JSON.stringify(response.errors[firstKey]);
+              }
+            }
+          } else if (typeof response.errors === 'string') {
+            errorMessage = response.errors;
           }
+        } else if (response.error) {
+          errorMessage = response.error;
+        } else if (response.message) {
+          errorMessage = response.message;
         }
+        
         Alert.alert(t('error') || 'Error', errorMessage);
       }
     } catch (error) {
-      console.error('Registration error:', error);
-      Alert.alert(t('error') || 'Error', t('network_error') || 'Network error. Please try again.');
+      console.error('❌ Registration error:', error);
+      
+      let errorMessage = t('network_error') || 'Network error. Please try again.';
+      
+      if (error.response) {
+        const data = error.response.data;
+        if (data && data.error) {
+          errorMessage = data.error;
+        } else if (data && data.message) {
+          errorMessage = data.message;
+        } else if (data && data.errors) {
+          const firstKey = Object.keys(data.errors)[0];
+          if (firstKey && data.errors[firstKey]) {
+            errorMessage = data.errors[firstKey][0] || data.errors[firstKey];
+          }
+        }
+      } else if (error.message) {
+        errorMessage = error.message;
+      }
+      
+      Alert.alert(t('error') || 'Error', errorMessage);
     } finally {
       setIsLoading(false);
     }
@@ -281,7 +307,7 @@ const RegisterScreen = ({ navigation }) => {
             
             {/* Photo Upload */}
             <View style={styles.inputContainer}>
-              <Text style={styles.inputLabel}>{t('profile_photo') || 'Profile Photo'} *</Text>
+              <Text style={styles.inputLabel}>{t('profile_photo') || 'Profile Photo'}</Text>
               <TouchableOpacity style={styles.photoContainer} onPress={handlePhotoUpload}>
                 {photo ? (
                   <Image source={{ uri: photo.uri }} style={styles.photoPreview} />
@@ -355,7 +381,7 @@ const RegisterScreen = ({ navigation }) => {
                 onPress={() => setShowBusinessDropdown(!showBusinessDropdown)}
               >
                 <Icon name="store" size={20} color={colors.gray500} style={styles.inputIcon} />
-                <Text style={[styles.input, businessType ? styles.inputText : styles.placeholderText]}>
+                <Text style={[businessType ? styles.inputText : styles.placeholderText]}>
                   {businessType 
                     ? businessTypeOptions.find(opt => opt.value === businessType)?.label 
                     : (t('select_business_type') || 'Select business type')}
@@ -387,7 +413,7 @@ const RegisterScreen = ({ navigation }) => {
                 onPress={() => setShowSetupDropdown(!showSetupDropdown)}
               >
                 <Icon name="home-outline" size={20} color={colors.gray500} style={styles.inputIcon} />
-                <Text style={[styles.input, physicalSetup ? styles.inputText : styles.placeholderText]}>
+                <Text style={[physicalSetup ? styles.inputText : styles.placeholderText]}>
                   {physicalSetup 
                     ? physicalSetupOptions.find(opt => opt.value === physicalSetup)?.label 
                     : (t('select_physical_setup') || 'Select physical setup')}
@@ -444,49 +470,10 @@ const RegisterScreen = ({ navigation }) => {
               {errors.location && <Text style={styles.errorText}>{errors.location}</Text>}
             </View>
 
-            {/* PIN */}
-            <View style={styles.inputContainer}>
-              <Text style={styles.inputLabel}>{t('create_pin') || 'Create PIN'} *</Text>
-              <View style={styles.inputWrapper}>
-                <Icon name="lock" size={20} color={colors.gray500} style={styles.inputIcon} />
-                <TextInput
-                  style={styles.input}
-                  placeholder={t('pin_placeholder') || '4-digit PIN'}
-                  placeholderTextColor={colors.gray400}
-                  value={pin}
-                  onChangeText={(value) => handleChange('pin', value)}
-                  secureTextEntry={!showPassword}
-                  keyboardType="numeric"
-                  maxLength={4}
-                />
-                <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
-                  <Icon name={showPassword ? "eye-off" : "eye"} size={20} color={colors.gray500} />
-                </TouchableOpacity>
-              </View>
-              {errors.pin && <Text style={styles.errorText}>{errors.pin}</Text>}
-            </View>
-
-            {/* Confirm PIN */}
-            <View style={styles.inputContainer}>
-              <Text style={styles.inputLabel}>{t('confirm_pin') || 'Confirm PIN'} *</Text>
-              <View style={styles.inputWrapper}>
-                <Icon name="lock-check" size={20} color={colors.gray500} style={styles.inputIcon} />
-                <TextInput
-                  style={styles.input}
-                  placeholder={t('confirm_pin_placeholder') || 'Confirm 4-digit PIN'}
-                  placeholderTextColor={colors.gray400}
-                  value={confirmPin}
-                  onChangeText={(value) => handleChange('confirm_pin', value)}
-                  secureTextEntry={!showConfirmPassword}
-                  keyboardType="numeric"
-                  maxLength={4}
-                />
-                <TouchableOpacity onPress={() => setShowConfirmPassword(!showConfirmPassword)}>
-                  <Icon name={showConfirmPassword ? "eye-off" : "eye"} size={20} color={colors.gray500} />
-                </TouchableOpacity>
-              </View>
-              {errors.confirm_pin && <Text style={styles.errorText}>{errors.confirm_pin}</Text>}
-            </View>
+            {/* ============================================
+            REMOVED: PIN and Confirm PIN fields
+            System generates PIN and sends via SMS
+            ============================================ */}
 
             {/* Terms and Conditions */}
             <TouchableOpacity 

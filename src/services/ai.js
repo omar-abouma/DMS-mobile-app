@@ -1,11 +1,14 @@
-// src/services/ai.js
+// src/services/ai.js - FIXED (Removed unused import)
 
 import { get, post } from './fetchClient';
-import { getAuthToken, API_BASE_URL } from './fetchClient';
 
 export const aiService = {
+  // ============================================
+  // AI ASSISTANT (TensorFlow - Stateless)
+  // ============================================
+  
   /**
-   * Send message to AI assistant (TensorFlow - Stateless)
+   * Send message to AI assistant
    * @param {string} message - User's question
    * @param {string} language - Language code ('en' or 'sw')
    * @returns {Promise} - Response with AI answer
@@ -17,13 +20,12 @@ export const aiService = {
         language: language 
       });
       
-      console.log('AI Response:', response);
-      
-      // Handle response format from backend
       if (response && response.success) {
         return {
           success: true,
           response: response.response,
+          intent: response.intent,
+          confidence: response.confidence,
           language: response.language || language
         };
       } else {
@@ -55,7 +57,6 @@ export const aiService = {
   getHelpTopics: async (language = 'en') => {
     try {
       const response = await get(`/ai/help/?language=${language}`);
-      console.log('AI Help Topics Response:', response);
       
       if (response && response.success) {
         return {
@@ -100,32 +101,15 @@ export const aiService = {
   },
   
   /**
-   * Get AI service status - Fixed to handle 401 error
-   * @returns {Promise} - Service status (always returns available for better UX)
+   * Get AI service status - Handles 401 gracefully
    */
   getStatus: async () => {
     try {
-      // Try to get token first
-      const token = await getAuthToken();
-      
-      // If no token, return available (user not logged in yet)
-      if (!token) {
-        console.log('No auth token, AI service status: available (mock)');
-        return { 
-          success: true, 
-          status: 'available', 
-          message: 'AI service is available'
-        };
-      }
-      
       const response = await get('/ai/status/');
       return response;
     } catch (error) {
-      console.error('AI getStatus error:', error);
-      
-      // Check if it's a 401 error (unauthorized)
-      if (error.status === 401 || error.message?.includes('401')) {
-        // Return available anyway - backend might not have this endpoint
+      // For 401, return available anyway (user not logged in)
+      if (error.status === 401) {
         return { 
           success: true, 
           status: 'available', 
@@ -133,7 +117,6 @@ export const aiService = {
         };
       }
       
-      // For other errors, still return available but with warning
       return { 
         success: true, 
         status: 'available', 

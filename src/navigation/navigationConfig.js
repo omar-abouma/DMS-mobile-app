@@ -1,10 +1,9 @@
-// src/navigation/navigationConfig.js
+// src/navigation/navigationConfig.js - PLAIN CODE
 
 import { colors } from '../config/colors';
 
 // Screen names
 export const SCREENS = {
-  // Auth Screens
   SPLASH: 'Splash',
   LANDING: 'Landing',
   LOGIN: 'Login',
@@ -12,10 +11,7 @@ export const SCREENS = {
   OTP_VERIFICATION: 'OtpVerification',
   FORGOT_PIN: 'ForgotPin',
   
-  // Trader Screens (Main)
   TRADER_HOME: 'TraderHome',
-  DECLARATION: 'Declaration',
-  DECLARATION_SUCCESS: 'DeclarationSuccess',
   PAYMENT: 'Payment',
   RECEIPT: 'Receipt',
   PAYMENT_HISTORY: 'PaymentHistory',
@@ -24,36 +20,33 @@ export const SCREENS = {
   CHANGE_PIN: 'ChangePin',
   NOTIFICATIONS: 'Notifications',
   
-  // Appeal Screens
   APPEAL_LIST: 'AppealList',
   APPEAL_SUBMIT: 'AppealSubmit',
   APPEAL_DETAIL: 'AppealDetail',
   
-  // News Screens
   NEWS_LIST: 'NewsList',
   NEWS_DETAIL: 'NewsDetail',
   
-  // AI Screens
   AI_ASSISTANT: 'AIAssistant',
 };
 
 // Tab names
 export const TABS = {
   HOME: 'Home',
-  DECLARE: 'Declare',
+  HISTORY: 'History',
   PAY: 'Pay',
   PROFILE: 'Profile',
 };
 
-// Tab icons mapping (using MaterialCommunityIcons)
+// Tab icons mapping
 export const TAB_ICONS = {
   [TABS.HOME]: { active: 'home', inactive: 'home-outline' },
-  [TABS.DECLARE]: { active: 'file-document', inactive: 'file-document-outline' },
-  [TABS.PAY]: { active: 'cash', inactive: 'cash' },
+  [TABS.HISTORY]: { active: 'history', inactive: 'history' },
+  [TABS.PAY]: { active: 'cash', inactive: 'cash-outline' },
   [TABS.PROFILE]: { active: 'account', inactive: 'account-outline' },
 };
 
-// Header configuration for stack screens
+// Header configuration
 export const HEADER_CONFIG = {
   headerShown: true,
   headerStyle: {
@@ -63,13 +56,13 @@ export const HEADER_CONFIG = {
   },
   headerTintColor: colors.white,
   headerTitleStyle: {
-    fontFamily: 'Inter-SemiBold',
     fontSize: 18,
+    fontWeight: '600',
   },
   headerBackTitleVisible: false,
 };
 
-// Auth screens config (no header)
+// Auth screens config
 export const AUTH_SCREEN_CONFIG = {
   headerShown: false,
 };
@@ -79,7 +72,6 @@ export const BOTTOM_TAB_CONFIG = {
   tabBarActiveTintColor: colors.secondary,
   tabBarInactiveTintColor: colors.white,
   tabBarLabelStyle: {
-    fontFamily: 'Inter-Medium',
     fontSize: 11,
     marginTop: 4,
     paddingBottom: 4,

@@ -1,3 +1,5 @@
+// src/screens/trader/ProfileScreen.style.js - CLEAN VERSION
+
 import { StyleSheet } from 'react-native';
 import { colors } from '../../config/colors';
 import { typography } from '../../config/typography';
@@ -6,301 +8,348 @@ import { spacing } from '../../config/spacing';
 export const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.gray100,
+    backgroundColor: colors.background || '#F5F7FA',
   },
-  
-  // BANNER SECTION - Same as PaymentHistoryScreen
+
+  // ============================================
+  // BANNER - Clean
+  // ============================================
   bannerContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.primaryBg,
-    paddingHorizontal: spacing.base,
-    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.base || 16,
+    paddingVertical: spacing.md || 12,
+    backgroundColor: colors.white || '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: colors.primaryLight,
-    marginBottom: spacing.sm,
+    borderBottomColor: colors.border || '#E8E8E8',
+    marginBottom: spacing.sm || 8,
   },
   bannerIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.white,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.primaryBg || '#E8F0F3',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: spacing.md,
+    marginRight: spacing.md || 12,
   },
   bannerContent: {
     flex: 1,
   },
   bannerTitle: {
-    fontFamily: typography.fontFamily.semiBold,
-    fontSize: typography.sizes.heading,
-    color: colors.primary,
-    marginBottom: 2,
-    textDecorationLine: 'none',
+    fontSize: typography.sizes?.heading || 18,
+    fontWeight: '600',
+    color: colors.textPrimary || '#212121',
   },
   bannerSubtitle: {
-    fontFamily: typography.fontFamily.regular,
-    fontSize: typography.sizes.small,
-    color: colors.gray600,
-    textDecorationLine: 'none',
+    fontSize: typography.sizes?.small || 12,
+    color: colors.gray500 || '#999',
   },
-  
+  editIconButton: {
+    padding: 8,
+    borderRadius: 20,
+    backgroundColor: colors.primaryBg || '#E8F0F3',
+  },
+
+  // ============================================
+  // LOADING
+  // ============================================
   loadingContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: colors.white,
+    backgroundColor: colors.white || '#FFFFFF',
   },
   loadingText: {
-    fontFamily: typography.fontFamily.regular,
-    fontSize: typography.sizes.body,
-    color: colors.gray600,
-    marginTop: spacing.md,
+    marginTop: spacing.md || 12,
+    fontSize: typography.sizes?.body || 14,
+    color: colors.gray500 || '#999',
   },
   scrollContent: {
-    paddingBottom: spacing.xxxl,
+    paddingBottom: spacing.xxxl || 40,
   },
-  
-  // Profile Header
+
+  // ============================================
+  // PROFILE HEADER - No Card
+  // ============================================
   profileHeader: {
-    backgroundColor: colors.white,
     alignItems: 'center',
-    paddingTop: spacing.xl,
-    paddingBottom: spacing.lg,
-    marginBottom: spacing.base,
+    paddingVertical: spacing.lg || 16,
+    paddingHorizontal: spacing.base || 16,
+    backgroundColor: 'transparent',
   },
   avatarContainer: {
-    marginBottom: spacing.md,
+    marginBottom: spacing.sm || 8,
   },
   userName: {
-    fontFamily: typography.fontFamily.bold,
-    fontSize: typography.sizes.heading,
-    color: colors.textPrimary,
-    marginBottom: 4,
+    fontSize: typography.sizes?.h2 || 22,
+    fontWeight: 'bold',
+    color: colors.textPrimary || '#212121',
   },
   userId: {
-    fontFamily: typography.fontFamily.medium,
-    fontSize: typography.sizes.small,
-    color: colors.gray500,
-    marginBottom: spacing.md,
+    fontSize: typography.sizes?.small || 14,
+    color: colors.gray500 || '#999',
+    marginBottom: spacing.md || 12,
   },
   userStats: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: spacing.xl,
-    marginBottom: spacing.lg,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.xl || 32,
   },
   statItem: {
     flex: 1,
     alignItems: 'center',
   },
   statLabel: {
-    fontFamily: typography.fontFamily.regular,
-    fontSize: typography.sizes.caption,
-    color: colors.gray500,
+    fontSize: typography.sizes?.caption || 10,
+    color: colors.gray500 || '#999',
     marginBottom: 2,
   },
   statValue: {
-    fontFamily: typography.fontFamily.semiBold,
-    fontSize: typography.sizes.base,
-    color: colors.textPrimary,
+    fontSize: typography.sizes?.body || 14,
+    fontWeight: '600',
+    color: colors.textPrimary || '#212121',
   },
   statDivider: {
     width: 1,
     height: 30,
-    backgroundColor: colors.gray300,
-    marginHorizontal: spacing.lg,
+    backgroundColor: colors.border || '#E0E0E0',
+    marginHorizontal: spacing.md || 12,
   },
-  viewDetailsBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    borderRadius: spacing.radius.round,
-    backgroundColor: colors.primaryBg,
+  statusBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 12,
   },
-  viewDetailsText: {
-    fontFamily: typography.fontFamily.medium,
-    fontSize: typography.sizes.small,
-    color: colors.primary,
+  statusText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
-  
-  // Expandable Details Card
-  detailsCard: {
-    backgroundColor: colors.white,
-    marginHorizontal: spacing.base,
-    marginBottom: spacing.base,
-    borderRadius: spacing.radius.lg,
-    padding: spacing.lg,
-    shadowColor: colors.black,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    elevation: 2,
+
+  // ============================================
+  // DETAILS SECTION - No Card
+  // ============================================
+  detailsSection: {
+    paddingHorizontal: spacing.base || 16,
+    paddingVertical: spacing.md || 12,
+    backgroundColor: 'transparent',
   },
   detailsTitle: {
-    fontFamily: typography.fontFamily.semiBold,
-    fontSize: typography.sizes.body,
-    color: colors.primary,
-    marginBottom: spacing.md,
-    flexDirection: 'row',
-    alignItems: 'center',
+    fontSize: typography.sizes?.body || 14,
+    fontWeight: '600',
+    color: colors.textPrimary || '#212121',
+    marginBottom: spacing.md || 12,
   },
   detailRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: spacing.md,
+    paddingVertical: spacing.sm || 8,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border || '#F0F0F0',
   },
   detailIcon: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: colors.primaryBg,
+    backgroundColor: colors.primaryBg || '#E8F0F3',
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: spacing.md,
+    marginRight: spacing.md || 12,
   },
   detailInfo: {
     flex: 1,
   },
   detailLabel: {
-    fontFamily: typography.fontFamily.regular,
-    fontSize: typography.sizes.caption,
-    color: colors.gray500,
-    marginBottom: 2,
+    fontSize: typography.sizes?.caption || 10,
+    color: colors.gray500 || '#999',
   },
   detailValue: {
-    fontFamily: typography.fontFamily.medium,
-    fontSize: typography.sizes.small,
-    color: colors.textPrimary,
+    fontSize: typography.sizes?.body || 14,
+    color: colors.textPrimary || '#212121',
+    fontWeight: '500',
   },
-  
-  // Status Badges
-  statusBadgeActive: {
-    backgroundColor: colors.successBg,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: spacing.radius.round,
-    alignSelf: 'flex-start',
-  },
-  statusBadgeInactive: {
-    backgroundColor: colors.errorBg,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: spacing.radius.round,
-    alignSelf: 'flex-start',
-  },
-  statusTextActive: {
-    fontFamily: typography.fontFamily.semiBold,
-    fontSize: typography.sizes.caption,
-    color: colors.success,
-  },
-  statusTextInactive: {
-    fontFamily: typography.fontFamily.semiBold,
-    fontSize: typography.sizes.caption,
-    color: colors.error,
-  },
-  
-  // Menu Section
+
+  // ============================================
+  // MENU SECTION
+  // ============================================
   menuSection: {
-    backgroundColor: colors.white,
-    marginHorizontal: spacing.base,
-    marginTop: spacing.base,
-    marginBottom: spacing.md,
-    borderRadius: spacing.radius.lg,
+    backgroundColor: colors.white || '#FFFFFF',
+    marginHorizontal: spacing.base || 16,
+    marginTop: spacing.base || 12,
+    borderRadius: 12,
     overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+    elevation: 1,
   },
   menuSectionTitle: {
-    fontFamily: typography.fontFamily.semiBold,
-    fontSize: typography.sizes.small,
-    color: colors.gray500,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
+    fontSize: typography.sizes?.small || 12,
+    fontWeight: '600',
+    color: colors.gray500 || '#999',
+    paddingHorizontal: spacing.lg || 16,
+    paddingTop: spacing.md || 12,
+    paddingBottom: spacing.sm || 8,
     textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg || 16,
+    paddingVertical: spacing.md || 12,
     borderBottomWidth: 1,
-    borderBottomColor: colors.gray100,
+    borderBottomColor: colors.border || '#F0F0F0',
+  },
+  menuItemLast: {
+    borderBottomWidth: 0,
   },
   menuIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: spacing.md,
+    marginRight: spacing.md || 12,
   },
   menuContent: {
     flex: 1,
   },
   menuLabel: {
-    fontFamily: typography.fontFamily.medium,
-    fontSize: typography.sizes.body,
-    color: colors.textPrimary,
-  },
-  menuLabelEn: {
-    fontFamily: typography.fontFamily.regular,
-    fontSize: typography.sizes.caption,
-    color: colors.gray500,
-    marginTop: 2,
+    fontSize: typography.sizes?.body || 14,
+    color: colors.textPrimary || '#212121',
   },
   languageToggle: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.gray100,
-    borderRadius: spacing.radius.round,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
+    backgroundColor: colors.gray100 || '#F5F5F5',
+    borderRadius: 16,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
   },
   languageText: {
-    fontFamily: typography.fontFamily.medium,
-    fontSize: typography.sizes.caption,
-    color: colors.gray500,
-    paddingHorizontal: spacing.sm,
+    fontSize: 12,
+    fontWeight: '500',
+    color: colors.gray500 || '#999',
+    paddingHorizontal: 6,
   },
   languageActive: {
-    color: colors.primary,
-    fontFamily: typography.fontFamily.semiBold,
+    color: colors.primary || '#1A5F7A',
+    fontWeight: '600',
   },
   languageDivider: {
     width: 1,
-    height: 12,
-    backgroundColor: colors.gray300,
+    height: 14,
+    backgroundColor: colors.border || '#DDD',
   },
-  
-  // Logout Button - Custom Style
+
+  // ============================================
+  // LOGOUT BUTTON
+  // ============================================
   logoutButton: {
-    marginHorizontal: spacing.base,
-    marginBottom: spacing.xl,
-    marginTop: spacing.md,
-    alignSelf: 'center',
-    width: '90%',
+    marginHorizontal: spacing.base || 16,
+    marginTop: spacing.md || 12,
+    marginBottom: spacing.xl || 32,
+    borderRadius: 12,
+    overflow: 'hidden',
   },
   logoutButtonInner: {
-    backgroundColor: colors.primary,
-    borderRadius: spacing.radius.round,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.xl,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    flexDirection: 'row',
-    gap: spacing.sm,
+    backgroundColor: colors.error || '#dc3545',
+    paddingVertical: spacing.md || 14,
+    borderRadius: 12,
   },
   logoutButtonText: {
-    fontFamily: typography.fontFamily.semiBold,
-    fontSize: typography.sizes.body,
-    color: colors.white,
+    fontSize: typography.sizes?.body || 14,
+    fontWeight: '600',
+    color: colors.white || '#FFFFFF',
+    marginLeft: spacing.sm || 8,
   },
-  logoutIcon: {
-    marginRight: spacing.sm,
+
+  // ============================================
+  // MODAL STYLES
+  // ============================================
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalContainer: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 24,
+    width: '90%',
+    maxHeight: '80%',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  modalTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#212121',
+  },
+  modalClose: {
+    padding: 4,
+  },
+  modalField: {
+    marginBottom: 16,
+  },
+  modalLabel: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: '#666',
+    marginBottom: 6,
+  },
+  modalInput: {
+    borderWidth: 1,
+    borderColor: '#E0E0E0',
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    color: '#212121',
+    backgroundColor: '#F8F9FA',
+  },
+  modalActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 8,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: '#F0F0F0',
+  },
+  modalButton: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalButtonCancel: {
+    backgroundColor: '#F5F5F5',
+    marginRight: 8,
+  },
+  modalButtonCancelText: {
+    fontSize: 15,
+    fontWeight: '500',
+    color: '#666',
+  },
+  modalButtonSave: {
+    backgroundColor: '#1A5F7A',
+    marginLeft: 8,
+  },
+  modalButtonSaveText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#FFFFFF',
   },
 });
