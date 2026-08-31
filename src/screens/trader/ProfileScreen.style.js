@@ -1,4 +1,4 @@
-// src/screens/trader/ProfileScreen.style.js - CLEAN VERSION
+// src/screens/trader/ProfileScreen.style.js - WITH BUSINESS SUPPORT (NO ERRORS)
 
 import { StyleSheet } from 'react-native';
 import { colors } from '../../config/colors';
@@ -12,7 +12,7 @@ export const styles = StyleSheet.create({
   },
 
   // ============================================
-  // BANNER - Clean
+  // BANNER
   // ============================================
   bannerContainer: {
     flexDirection: 'row',
@@ -70,7 +70,7 @@ export const styles = StyleSheet.create({
   },
 
   // ============================================
-  // PROFILE HEADER - No Card
+  // PROFILE HEADER
   // ============================================
   profileHeader: {
     alignItems: 'center',
@@ -128,7 +128,133 @@ export const styles = StyleSheet.create({
   },
 
   // ============================================
-  // DETAILS SECTION - No Card
+  // BUSINESS SECTION
+  // ============================================
+  businessSection: {
+    backgroundColor: colors.white || '#FFFFFF',
+    marginHorizontal: spacing.base || 16,
+    marginTop: spacing.md || 12,
+    paddingHorizontal: spacing.lg || 16,
+    paddingVertical: spacing.md || 12,
+    borderRadius: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  businessHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: spacing.md || 10,
+  },
+  businessTitle: {
+    fontSize: typography.sizes?.body || 14,
+    fontWeight: '600',
+    color: colors.textPrimary || '#212121',
+  },
+  businessViewAll: {
+    fontSize: typography.sizes?.small || 12,
+    color: colors.primary || '#1A5F7A',
+    fontWeight: '500',
+  },
+  businessStats: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    paddingVertical: spacing.sm || 8,
+    backgroundColor: colors.gray50 || '#F8FAFC',
+    borderRadius: 8,
+    marginBottom: spacing.md || 10,
+  },
+  businessStatItem: {
+    alignItems: 'center',
+  },
+  businessStatNumber: {
+    fontSize: typography.sizes?.heading || 16,
+    fontWeight: 'bold',
+    color: colors.textPrimary || '#212121',
+  },
+  businessStatNumberPaid: {
+    color: '#10B981',
+  },
+  businessStatNumberExcused: {
+    color: '#F59E0B',
+  },
+  businessStatNumberUnpaid: {
+    color: '#EF4444',
+  },
+  businessStatNumberLevy: {
+    color: '#1A5F7A',
+  },
+  businessStatLabel: {
+    fontSize: typography.sizes?.caption || 10,
+    color: colors.gray500 || '#999',
+    marginTop: 2,
+  },
+  businessLevyInfo: {
+    backgroundColor: colors.primaryBg || '#E8F0F3',
+    borderRadius: 8,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    marginBottom: 10,
+    alignItems: 'center',
+  },
+  businessLevyText: {
+    fontSize: typography.sizes?.body || 13,
+    fontWeight: '500',
+    color: colors.primary || '#1A5F7A',
+  },
+  noBusinessText: {
+    fontSize: typography.sizes?.body || 14,
+    color: colors.gray500 || '#999',
+    textAlign: 'center',
+    paddingVertical: spacing.md || 12,
+  },
+  businessPreview: {
+    borderTopWidth: 1,
+    borderTopColor: colors.border || '#F0F0F0',
+    paddingTop: spacing.sm || 8,
+  },
+  businessPreviewItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: spacing.xs || 4,
+  },
+  businessPreviewLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
+  businessDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginRight: 10,
+  },
+  businessPreviewName: {
+    fontSize: typography.sizes?.body || 13,
+    fontWeight: '500',
+    color: colors.textPrimary || '#212121',
+  },
+  businessPreviewCategory: {
+    fontSize: typography.sizes?.caption || 10,
+    color: colors.gray500 || '#999',
+  },
+  businessPreviewStatus: {
+    fontSize: 14,
+    marginLeft: 8,
+  },
+  businessMore: {
+    fontSize: typography.sizes?.caption || 11,
+    color: colors.gray500 || '#999',
+    textAlign: 'center',
+    marginTop: spacing.xs || 4,
+  },
+
+  // ============================================
+  // DETAILS SECTION
   // ============================================
   detailsSection: {
     paddingHorizontal: spacing.base || 16,

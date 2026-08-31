@@ -1,17 +1,26 @@
+// src/components/trader/PaymentBox.jsx - COMPLETE WITH PARTIAL PAYMENT SUPPORT
+
 import React, { useRef, useEffect } from 'react';
 import { View, Text, TouchableOpacity, Animated } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useLanguage } from '../../hooks/useLanguage';
 import { styles } from './PaymentBox.style';
 
-const PaymentBox = ({ amount, onPress, isLoading, isPaid = false }) => {
+const PaymentBox = ({ 
+  amount, 
+  onPress, 
+  isLoading, 
+  isPaid = false,
+  isPartial = false,      // ✅ NEW
+  partialMessage = '',    // ✅ NEW
+  showBusinessBadge = false,
+}) => {
   const { t } = useLanguage();
   const arrowTranslateY = useRef(new Animated.Value(0)).current;
   const arrowOpacity = useRef(new Animated.Value(1)).current;
   const scale = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
-    // Only animate if not paid
     if (isPaid) return;
     
     const bounceAnimation = Animated.loop(
@@ -54,7 +63,7 @@ const PaymentBox = ({ amount, onPress, isLoading, isPaid = false }) => {
   }, [isPaid, arrowTranslateY, arrowOpacity]);
 
   const handlePressIn = () => {
-    if (isPaid) return;
+    if (isPaid || isPartial) return;
     Animated.spring(scale, { 
       toValue: 1.02, 
       friction: 3, 
@@ -63,7 +72,7 @@ const PaymentBox = ({ amount, onPress, isLoading, isPaid = false }) => {
   };
 
   const handlePressOut = () => {
-    if (isPaid) return;
+    if (isPaid || isPartial) return;
     Animated.spring(scale, { 
       toValue: 1, 
       friction: 3, 
@@ -71,7 +80,9 @@ const PaymentBox = ({ amount, onPress, isLoading, isPaid = false }) => {
     }).start();
   };
 
-  // If paid, show paid state
+  // ============================================
+  // ✅ STATE 1: FULLY PAID
+  // ============================================
   if (isPaid) {
     return (
       <View style={[styles.container, styles.paidContainer]}>
@@ -85,6 +96,42 @@ const PaymentBox = ({ amount, onPress, isLoading, isPaid = false }) => {
     );
   }
 
+  // ============================================
+  // ✅ STATE 2: PARTIALLY PAID (NEW)
+  // ============================================
+  if (isPartial) {
+    return (
+      <View style={[styles.container, styles.partialContainer]}>
+        <TouchableOpacity
+          activeOpacity={0.9}
+          onPress={onPress}
+          disabled={isLoading}
+          style={styles.touchable}
+        >
+          <View style={styles.partialBadge}>
+            <Icon name="clock" size={16} color="#1A5F7A" />
+            <Text style={styles.partialBadgeText}>LIPA TOZO SASA</Text>
+          </View>
+          
+          <Text style={styles.partialTitle}>KIASI KILICHOBAKIA</Text>
+          
+          <Text style={styles.amount}>{amount?.toLocaleString()} TZS</Text>
+          
+          <Text style={styles.partialMessage}>{partialMessage}</Text>
+          
+          <View style={[styles.button, styles.partialButton]}>
+            <Text style={styles.partialButtonText}>
+              {isLoading ? (t('processing') || 'Inasindikiza...') : 'Bonyeza Kulipa'}
+            </Text>
+          </View>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
+  // ============================================
+  // ✅ STATE 3: NOT PAID (Default)
+  // ============================================
   return (
     <Animated.View style={[styles.container, { transform: [{ scale }] }]}>
       <TouchableOpacity
@@ -106,10 +153,13 @@ const PaymentBox = ({ amount, onPress, isLoading, isPaid = false }) => {
         </Animated.View>
         
         <Text style={styles.title}>{t('pay_levy_now') || 'LIPA TOZO SASA'}</Text>
+        
         <Text style={styles.amount}>{amount?.toLocaleString()} TZS</Text>
         
         <View style={styles.button}>
-          <Text style={styles.buttonText}>{t('tap_to_pay') || 'Bonyeza Kulipa'}</Text>
+          <Text style={styles.buttonText}>
+            {isLoading ? (t('processing') || 'Inasindikiza...') : (t('tap_to_pay') || 'Bonyeza Kulipa')}
+          </Text>
         </View>
       </TouchableOpacity>
     </Animated.View>

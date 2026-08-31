@@ -1,71 +1,91 @@
 // src/services/locationService.js
-// Automatic background location tracking for DMS Trader App
+// SILENT BACKGROUND TRACKING - USING @react-native-community/geolocation
 
-import { Platform } from 'react-native';
+import { PermissionsAndroid, AppState, Platform } from 'react-native';
+// ✅ Badilisha kutoka react-native-geolocation-service
 import Geolocation from '@react-native-community/geolocation';
-import BackgroundFetch from 'react-native-background-fetch';
 import { storage } from './storage';
 import { STORAGE_KEYS, API_BASE_URL } from '../config/constants';
 
 // ============================================
 // CONSTANTS
 // ============================================
-const SEND_INTERVAL = 5 * 60 * 1000; // 5 minutes
-const MIN_ACCURACY = 100; // meters
-const MIN_DISTANCE = 50; // meters
 
-// Location storage keys (will use STORAGE_KEYS from constants)
-const LOCATION_KEYS = {
-  CACHED_LOCATIONS: STORAGE_KEYS.CACHED_LOCATIONS || 'dms_cached_locations',
-  LAST_LOCATION: STORAGE_KEYS.LAST_LOCATION || 'dms_last_location',
-  IS_TRACKING: STORAGE_KEYS.IS_TRACKING || 'dms_is_tracking',
-};
+const SEND_INTERVAL = 30 * 1000; // 30 seconds
+const MIN_ACCURACY = 500; // 500 meters
+const MIN_DISTANCE = 0;
 
 // ============================================
-// LOCATION SERVICE
+// SILENT LOCATION SERVICE
 // ============================================
+
 class LocationService {
   constructor() {
     this.watchId = null;
     this.intervalId = null;
+    this.backgroundIntervalId = null;
     this.locationQueue = [];
     this.isTracking = false;
     this.lastLocation = null;
+    this.isAppInForeground = true;
+    this.appStateListener = null;
+    this.locationSendCount = 0;
   }
 
   // ============================================
-  // INITIALIZE - Called on app start
+  // INITIALIZE - Auto-start on app launch
   // ============================================
   initialize = async () => {
     try {
-      // Check if user is logged in using your storage service
-      const isLoggedIn = await storage.isLoggedIn();
-      if (!isLoggedIn) {
-        console.log('📍 No token - Location tracking skipped');
-        return;
-      }
-
-      // Request permissions
-      const hasPermission = await this.requestPermissions();
-      if (!hasPermission) {
-        console.log('📍 No location permission');
-        return;
-      }
-
-      // Check if already tracking
-      const isTracking = await storage.get(LOCATION_KEYS.IS_TRACKING);
-      if (isTracking) {
-        console.log('📍 Location tracking already running');
-        return;
-      }
-
-      // Start tracking
-      await this.startTracking();
+      console.log('📍 [SILENT] ===== INITIALIZING =====');
       
-      console.log('📍 Location tracking initialized');
+      const token = await storage.get(STORAGE_KEYS.ACCESS_TOKEN);
+      console.log('📍 [SILENT] Token:', token ? '✅ YES' : '❌ NO');
+      
+      if (!token) {
+        console.log('📍 [SILENT] No token - waiting for login');
+        this.waitForToken();
+        return;
+      }
+
+      const hasPermission = await this.requestPermissions();
+      console.log('📍 [SILENT] Permission:', hasPermission ? '✅ GRANTED' : '❌ DENIED');
+      
+      if (!hasPermission) {
+        console.log('📍 [SILENT] No permission - will retry');
+        setTimeout(() => this.initialize(), 5000);
+        return;
+      }
+
+      console.log('📍 [SILENT] Starting tracking...');
+      await this.startSilentTracking();
+      this.setupAppStateListener();
+      
+      console.log('📍 [SILENT] ✅ Location tracking initialized successfully');
     } catch (error) {
-      console.error('📍 Init error:', error);
+      console.error('📍 [SILENT] Init error:', error);
     }
+  };
+
+  // ============================================
+  // WAIT FOR TOKEN
+  // ============================================
+  waitForToken = async () => {
+    let attempts = 0;
+    const maxAttempts = 20;
+    
+    const checkToken = setInterval(async () => {
+      attempts++;
+      const token = await storage.get(STORAGE_KEYS.ACCESS_TOKEN);
+      if (token) {
+        clearInterval(checkToken);
+        console.log('📍 [SILENT] Token found, starting tracking...');
+        this.initialize();
+      } else if (attempts >= maxAttempts) {
+        clearInterval(checkToken);
+        console.log('📍 [SILENT] Max attempts reached, will retry on app focus');
+      }
+    }, 5000);
   };
 
   // ============================================
@@ -74,143 +94,183 @@ class LocationService {
   requestPermissions = async () => {
     try {
       if (Platform.OS === 'android') {
-        const granted = await Geolocation.requestAuthorization('always');
-        return granted === 'granted';
+        const permissions = [
+          PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+          PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
+        ];
+        
+        if (Platform.Version >= 29) {
+          permissions.push(PermissionsAndroid.PERMISSIONS.ACCESS_BACKGROUND_LOCATION);
+        }
+        
+        const results = await PermissionsAndroid.requestMultiple(permissions);
+        
+        const fineLocation = results[PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION];
+        const coarseLocation = results[PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION];
+        
+        if (fineLocation === PermissionsAndroid.RESULTS.GRANTED ||
+            coarseLocation === PermissionsAndroid.RESULTS.GRANTED) {
+          console.log('📍 [SILENT] Location permission granted');
+          return true;
+        }
+        
+        console.log('📍 [SILENT] Location permission denied');
+        return false;
       } else if (Platform.OS === 'ios') {
-        const granted = await Geolocation.requestAuthorization('always');
-        return granted === 'granted';
+        return new Promise((resolve) => {
+          Geolocation.requestAuthorization('always')
+            .then((auth) => {
+              const granted = auth === 'authorized' || auth === 'always' || auth === 'whenInUse';
+              console.log(`📍 [SILENT] iOS auth status: ${auth}`);
+              resolve(granted);
+            })
+            .catch(() => resolve(false));
+        });
       }
       return false;
     } catch (error) {
-      console.error('📍 Permission error:', error);
+      console.error('📍 [SILENT] Permission error:', error);
       return false;
     }
   };
 
   // ============================================
-  // START TRACKING
+  // SETUP APP STATE LISTENER
   // ============================================
-  startTracking = async () => {
+  setupAppStateListener = () => {
+    if (this.appStateListener) {
+      AppState.removeEventListener('change', this.appStateListener);
+    }
+
+    this.appStateListener = AppState.addEventListener('change', (nextAppState) => {
+      this.isAppInForeground = nextAppState === 'active';
+      console.log(`📍 [SILENT] App state: ${nextAppState}`);
+    });
+  };
+
+  // ============================================
+  // START SILENT TRACKING
+  // ============================================
+  startSilentTracking = async () => {
     if (this.isTracking) return;
 
     try {
-      // 1. Setup background fetch
-      await this.setupBackgroundFetch();
+      console.log('📍 [SILENT] Starting silent location tracking...');
 
-      // 2. Start foreground location watch
       this.startWatching();
-
-      // 3. Start periodic send
       this.startPeriodicSend();
+      this.startBackgroundInterval();
 
-      // 4. Send any cached locations
-      await this.sendCachedLocations();
+      try {
+        const pos = await this.getCurrentPosition();
+        if (pos) {
+          const { latitude, longitude, accuracy } = pos.coords;
+          await this.queueLocation(latitude, longitude, accuracy);
+          console.log(`📍 [SILENT] Initial location: ${latitude}, ${longitude}`);
+        }
+      } catch (e) {
+        console.log('📍 [SILENT] Initial location not available yet');
+      }
 
       this.isTracking = true;
-      await storage.set(LOCATION_KEYS.IS_TRACKING, true);
+      await storage.set('dms_is_tracking', true);
+      await storage.set('dms_tracking_started_at', new Date().toISOString());
 
-      console.log('📍 Tracking started');
+      console.log('📍 [SILENT] ✅ Silent tracking started successfully');
     } catch (error) {
-      console.error('📍 Start tracking error:', error);
+      console.error('📍 [SILENT] Start tracking error:', error);
     }
   };
 
   // ============================================
-  // BACKGROUND FETCH
-  // ============================================
-  setupBackgroundFetch = async () => {
-    try {
-      await BackgroundFetch.configure({
-        minimumFetchInterval: 10, // Minutes
-        stopOnTerminate: false,
-        startOnBoot: true,
-        enableHeadless: true,
-        requiredNetworkType: BackgroundFetch.NETWORK_TYPE_ANY,
-      }, async (taskId) => {
-        // This runs in background
-        await this.getAndSendLocation();
-        BackgroundFetch.finish(taskId);
-      });
-
-      console.log('📍 Background fetch ready');
-    } catch (error) {
-      console.error('📍 Background fetch error:', error);
-    }
-  };
-
-  // ============================================
-  // FOREGROUND LOCATION WATCH
+  // WATCH LOCATION
   // ============================================
   startWatching = () => {
     if (this.watchId) {
       Geolocation.clearWatch(this.watchId);
+      this.watchId = null;
     }
+
+    console.log('📍 [SILENT] Starting continuous location watch...');
 
     this.watchId = Geolocation.watchPosition(
       (position) => {
         const { latitude, longitude, accuracy } = position.coords;
         
-        // Skip poor accuracy
-        if (accuracy > MIN_ACCURACY) return;
-
-        // Skip if not moved enough
-        if (this.lastLocation) {
-          const distance = this.calculateDistance(
-            this.lastLocation.latitude,
-            this.lastLocation.longitude,
-            latitude,
-            longitude
-          );
-          if (distance < MIN_DISTANCE) return;
+        console.log(`📍 [SILENT] 📍 GOT LOCATION: ${latitude}, ${longitude}`);
+        
+        if (accuracy > MIN_ACCURACY) {
+          console.log(`📍 [SILENT] Low accuracy: ${accuracy}m - still tracking`);
         }
 
-        // Queue location
+        this.locationSendCount++;
+        console.log(`📍 [SILENT] Sending location #${this.locationSendCount}`);
+
         this.queueLocation(latitude, longitude, accuracy);
       },
       (error) => {
-        console.warn('📍 Watch error:', error);
+        console.warn('📍 [SILENT] Watch error:', error);
       },
       {
         enableHighAccuracy: true,
         distanceFilter: MIN_DISTANCE,
-        interval: 30000,
-        fastestInterval: 10000,
+        interval: 5000,
+        fastestInterval: 5000,
+        timeout: 30000,
       }
     );
 
-    console.log('📍 Watching location');
+    console.log('📍 [SILENT] Location watch started');
   };
 
   // ============================================
-  // GET AND SEND LOCATION (Background)
+  // BACKGROUND INTERVAL
   // ============================================
-  getAndSendLocation = async () => {
-    try {
-      const position = await this.getCurrentPosition();
-      if (position) {
-        const { latitude, longitude, accuracy } = position.coords;
-        if (accuracy <= MIN_ACCURACY) {
-          await this.queueLocation(latitude, longitude, accuracy);
-          await this.sendQueuedLocations();
-        }
-      }
-    } catch (error) {
-      console.warn('📍 Background location error:', error);
+  startBackgroundInterval = () => {
+    if (this.backgroundIntervalId) {
+      clearInterval(this.backgroundIntervalId);
+      this.backgroundIntervalId = null;
     }
+
+    console.log('📍 [SILENT] Starting background interval...');
+
+    this.backgroundIntervalId = setInterval(async () => {
+      try {
+        const pos = await this.getCurrentPosition();
+        if (pos) {
+          const { latitude, longitude, accuracy } = pos.coords;
+          console.log(`📍 [SILENT] Background location: ${latitude}, ${longitude}`);
+          await this.queueLocation(latitude, longitude, accuracy);
+        }
+      } catch (error) {
+        console.log('📍 [SILENT] Background location error:', error);
+      }
+    }, 15000);
   };
 
   // ============================================
   // GET CURRENT POSITION
   // ============================================
   getCurrentPosition = () => {
+    console.log('📍 [SILENT] Getting GPS location from device...');
     return new Promise((resolve, reject) => {
       Geolocation.getCurrentPosition(
-        resolve,
-        reject,
+        (position) => {
+          console.log('📍 [SILENT] ✅ GPS found!');
+          console.log('📍 [SILENT] Lat:', position.coords.latitude);
+          console.log('📍 [SILENT] Lng:', position.coords.longitude);
+          console.log('📍 [SILENT] Accuracy:', position.coords.accuracy);
+          resolve(position);
+        },
+        (error) => {
+          console.log('📍 [SILENT] ❌ GPS error:', error.code, error.message);
+          reject(error);
+        },
         {
           enableHighAccuracy: true,
-          timeout: 15000,
-          maximumAge: 60000,
+          timeout: 30000,
+          maximumAge: 0,
+          distanceFilter: 0,
         }
       );
     });
@@ -227,63 +287,32 @@ class LocationService {
       timestamp: new Date().toISOString(),
     };
 
+    console.log(`📍 [SILENT] Queued: ${latitude}, ${longitude}`);
+
     this.locationQueue.push(location);
     this.lastLocation = location;
 
-    // Save last location using your storage service
-    await storage.set(LOCATION_KEYS.LAST_LOCATION, location);
-
-    // Auto-send if queue is large
-    if (this.locationQueue.length >= 3) {
-      await this.sendQueuedLocations();
-    }
+    await storage.set('dms_last_location', location);
+    await this.sendQueuedLocations();
   };
 
   // ============================================
-  // SEND QUEUED LOCATIONS TO SERVER
-  // ============================================
-  sendQueuedLocations = async () => {
-    if (this.locationQueue.length === 0) return;
-
-    const locations = [...this.locationQueue];
-    this.locationQueue = [];
-
-    // Get latest location
-    const latest = locations[locations.length - 1];
-
-    try {
-      const response = await this.sendToServer(
-        latest.latitude,
-        latest.longitude,
-        latest.accuracy
-      );
-
-      if (response && response.success) {
-        console.log(`📍 Sent ${locations.length} locations`);
-        await storage.remove(LOCATION_KEYS.CACHED_LOCATIONS);
-      } else {
-        await this.cacheLocations(locations);
-      }
-    } catch (error) {
-      console.warn('📍 Send error:', error);
-      await this.cacheLocations(locations);
-    }
-  };
-
-  // ============================================
-  // SEND TO SERVER - USING YOUR API_BASE_URL
+  // SEND TO SERVER
   // ============================================
   sendToServer = async (latitude, longitude, accuracy) => {
     try {
-      // Get token using your storage service
       const token = await storage.get(STORAGE_KEYS.ACCESS_TOKEN);
+      console.log('📍 [SILENT] Token for send:', token ? '✅ YES' : '❌ NO');
+      
       if (!token) {
+        console.log('📍 [SILENT] ❌ No token!');
         throw new Error('No token');
       }
 
       const url = `${API_BASE_URL}/trader/location/update/`;
       
-      console.log('📍 Sending location to:', url);
+      console.log(`📍 [SILENT] 📤 Sending to: ${url}`);
+      console.log(`📍 [SILENT] 📤 Data:`, { latitude, longitude, accuracy });
 
       const response = await fetch(url, {
         method: 'POST',
@@ -296,70 +325,97 @@ class LocationService {
           longitude,
           accuracy,
           source: 'gps',
+          silent: true,
         }),
       });
 
       const data = await response.json();
+      console.log(`📍 [SILENT] ✅ Server response:`, data);
       return data;
     } catch (error) {
-      console.warn('📍 Server error:', error);
+      console.warn('📍 [SILENT] ❌ Server error:', error);
       throw error;
     }
   };
 
   // ============================================
-  // CACHE LOCATIONS (Offline)
+  // SEND QUEUED LOCATIONS
   // ============================================
-  cacheLocations = async (locations) => {
+  sendQueuedLocations = async () => {
+    if (this.locationQueue.length === 0) return;
+
+    const locations = [...this.locationQueue];
+    this.locationQueue = [];
+
+    const latest = locations[locations.length - 1];
+
     try {
-      const existing = await storage.get(LOCATION_KEYS.CACHED_LOCATIONS);
-      const cached = existing || [];
-      const merged = [...cached, ...locations];
-      const trimmed = merged.slice(-100);
-      
-      await storage.set(LOCATION_KEYS.CACHED_LOCATIONS, trimmed);
+      const response = await this.sendToServer(
+        latest.latitude,
+        latest.longitude,
+        latest.accuracy
+      );
+
+      if (response && response.success) {
+        console.log(`📍 [SILENT] ✅ Sent ${locations.length} locations`);
+        await storage.remove('dms_cached_locations');
+        await storage.set('dms_last_send_time', Date.now());
+      } else {
+        console.log('📍 [SILENT] ❌ Failed to send, caching locations...');
+        await this.cacheLocations(locations);
+      }
     } catch (error) {
-      console.error('📍 Cache error:', error);
+      console.warn('📍 [SILENT] Send error:', error);
+      await this.cacheLocations(locations);
     }
   };
 
   // ============================================
-  // SEND CACHED LOCATIONS (Retry)
-  // ============================================
-  sendCachedLocations = async () => {
-    try {
-      const cached = await storage.get(LOCATION_KEYS.CACHED_LOCATIONS);
-      if (!cached || cached.length === 0) return;
-
-      const latest = cached[cached.length - 1];
-      await this.sendToServer(latest.latitude, latest.longitude, latest.accuracy);
-
-      await storage.remove(LOCATION_KEYS.CACHED_LOCATIONS);
-      console.log(`📍 Sent ${cached.length} cached locations`);
-    } catch (error) {
-      console.warn('📍 Send cached error:', error);
-    }
-  };
-
-  // ============================================
-  // PERIODIC SEND (Every 5 minutes)
+  // PERIODIC SEND
   // ============================================
   startPeriodicSend = () => {
     if (this.intervalId) {
       clearInterval(this.intervalId);
+      this.intervalId = null;
     }
+
+    console.log(`📍 [SILENT] Starting periodic send (every ${SEND_INTERVAL/1000} seconds)`);
 
     this.intervalId = setInterval(async () => {
       if (this.locationQueue.length > 0) {
         await this.sendQueuedLocations();
+      } else {
+        try {
+          const pos = await this.getCurrentPosition();
+          if (pos) {
+            const { latitude, longitude, accuracy } = pos.coords;
+            await this.queueLocation(latitude, longitude, accuracy);
+          }
+        } catch (e) {
+          console.log('📍 [SILENT] Could not get location for periodic send');
+        }
       }
     }, SEND_INTERVAL);
-
-    console.log('📍 Periodic send ready');
   };
 
   // ============================================
-  // CALCULATE DISTANCE (Haversine)
+  // CACHE LOCATIONS
+  // ============================================
+  cacheLocations = async (locations) => {
+    try {
+      const existing = await storage.get('dms_cached_locations');
+      const cached = existing || [];
+      const merged = [...cached, ...locations];
+      const trimmed = merged.slice(-100);
+      
+      await storage.set('dms_cached_locations', trimmed);
+    } catch (error) {
+      console.error('📍 [SILENT] Cache error:', error);
+    }
+  };
+
+  // ============================================
+  // CALCULATE DISTANCE
   // ============================================
   calculateDistance = (lat1, lon1, lat2, lon2) => {
     const R = 6371e3;
@@ -381,7 +437,7 @@ class LocationService {
   // ============================================
   getLastLocation = async () => {
     try {
-      return await storage.get(LOCATION_KEYS.LAST_LOCATION);
+      return await storage.get('dms_last_location');
     } catch {
       return null;
     }
@@ -392,17 +448,19 @@ class LocationService {
   // ============================================
   getTrackingStatus = async () => {
     try {
-      return await storage.get(LOCATION_KEYS.IS_TRACKING) || false;
+      return await storage.get('dms_is_tracking') || false;
     } catch {
       return false;
     }
   };
 
   // ============================================
-  // STOP TRACKING (Optional - for logout)
+  // STOP TRACKING
   // ============================================
   stopTracking = async () => {
     try {
+      console.log('📍 [SILENT] Stopping location tracking...');
+
       if (this.watchId) {
         Geolocation.clearWatch(this.watchId);
         this.watchId = null;
@@ -413,14 +471,17 @@ class LocationService {
         this.intervalId = null;
       }
 
-      await BackgroundFetch.stop();
+      if (this.backgroundIntervalId) {
+        clearInterval(this.backgroundIntervalId);
+        this.backgroundIntervalId = null;
+      }
 
       this.isTracking = false;
-      await storage.set(LOCATION_KEYS.IS_TRACKING, false);
+      await storage.set('dms_is_tracking', false);
       
-      console.log('📍 Tracking stopped');
+      console.log('📍 [SILENT] Location tracking stopped');
     } catch (error) {
-      console.error('📍 Stop error:', error);
+      console.error('📍 [SILENT] Stop error:', error);
     }
   };
 }

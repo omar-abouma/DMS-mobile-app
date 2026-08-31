@@ -1,4 +1,5 @@
-// src/screens/trader/PaymentScreen.jsx - FINAL FIXED VERSION
+// src/screens/trader/PaymentScreen.jsx - COMPLETE WITH PARTIAL PAYMENT SUPPORT
+// FIXED: Removed unused 't' dependency from handleInitiatePayment
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
@@ -15,12 +16,13 @@ import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { styles } from './PaymentScreen.style';
 import Header from '../../components/common/Header';
 import PaymentMethodCard from '../../components/trader/PaymentMethodCard';
+import BusinessSelectionModal from '../../components/trader/BusinessSelectionModal';
+import LoadingSpinner from '../../components/common/LoadingSpinner';
 import { useAuth } from '../../hooks/useAuth';
 import { useTrader } from '../../hooks/useTrader';
 import { useLanguage } from '../../hooks/useLanguage';
 import { colors } from '../../config/colors';
 import { PAYMENT_METHODS } from '../../config/constants';
-import { paymentService } from '../../services/payment';
 
 // ============================================
 // IMPORT PAYMENT METHOD LOGOS
@@ -39,54 +41,104 @@ const paymentLogos = {
 };
 
 const PaymentScreen = ({ navigation, route }) => {
+  // ============================================
+  // ✅ ALL HOOKS AT TOP LEVEL
+  // ============================================
   const { user } = useAuth();
   const { 
-    dashboardData,
     fetchDashboard,
-    hasPaidToday,
     checkTodayPayment,
     initiatePayment, 
-    confirmPayment 
+    confirmPayment,
+    businesses,
+    hasMultipleBusinesses,
+    selectBusinesses,
+    isLoading: traderLoading,
+    todayPaymentStatus,
+    paymentStatusVersion, // ✅ FORCE RE-RENDER
   } = useTrader();
   const { t } = useLanguage();
   
-  // Get real data from dashboard
-  const todayLevy = dashboardData?.today_levy || 500;
-  
-  // Get mode from route params
   const mode = route?.params?.mode || 'daily';
-  
-  // Calculate amount - ONLY AMOUNT, no category or rate
-  const amountToPay = mode === 'daily' ? todayLevy : (todayLevy * 30);
-  const monthlyTotal = mode === 'daily' ? (todayLevy * 30) : null;
-  
+
+  // ============================================
+  // PAYMENT STATUS
+  // ============================================
+  const isAllPaid = todayPaymentStatus?.has_paid === true;
+  const isAnyPaid = (todayPaymentStatus?.businesses_paid || 0) > 0;
+  const isPartial = isAnyPaid && !isAllPaid;
+  const showPartialBanner = isPartial && isAnyPaid;
+
+  // ============================================
+  // STATE
+  // ============================================
+  const [showBusinessModal, setShowBusinessModal] = useState(false);
+  const [selectedBusinessIdsLocal, setSelectedBusinessIdsLocal] = useState([]);
+  const [isInitialized, setIsInitialized] = useState(false);
+  const [partialMessage, setPartialMessage] = useState('');
+  const [isPolling, setIsPolling] = useState(false);
+  const [pollingAttempts, setPollingAttempts] = useState(0);
+  const [retryMessage, setRetryMessage] = useState('');
+  const [uiLoading, setUiLoading] = useState(false);
   const [selectedMethod, setSelectedMethod] = useState(null);
-  const [isLoading, setIsLoading] = useState(false);
   const [showPinModal, setShowPinModal] = useState(false);
   const [pin, setPin] = useState('');
   const [checkoutId, setCheckoutId] = useState('');
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
   const [processingMessage, setProcessingMessage] = useState('');
 
+  // ============================================
+  // REFS
+  // ============================================
   const pollingIntervalRef = useRef(null);
   const pollingTimeoutRef = useRef(null);
-  const receiptCheckIntervalRef = useRef(null);
 
   // ============================================
-  // CHECK PAYMENT STATUS ON MOUNT
+  // BUSINESS HELPERS
   // ============================================
-  useEffect(() => {
-    const checkStatus = async () => {
-      await checkTodayPayment();
-    };
-    checkStatus();
-    
-    return () => {
-      stopPolling();
-    };
-  }, [checkTodayPayment]); // ✅ Fixed: Added dependency
+  const getBusinessLevy = useCallback((business) => {
+    if (!business) return 0;
+    let levy = 0;
+    if (mode === 'daily') {
+      levy = business?.fixed_daily_levy || business?.daily_levy || business?.levy || business?.amount || 0;
+    } else {
+      levy = business?.fixed_monthly_levy || business?.monthly_levy || (business?.fixed_daily_levy || 0) * 30 || 0;
+    }
+    return typeof levy === 'number' ? levy : parseFloat(levy) || 0;
+  }, [mode]);
 
-  const stopPolling = () => {
+  const getBusinessName = useCallback((business) => {
+    if (!business) return 'Business';
+    return business?.business_name || business?.name || 'Business';
+  }, []);
+
+  // ============================================
+  // CALCULATIONS
+  // ============================================
+  const calculateTotalAll = useCallback(() => {
+    if (!businesses || businesses.length === 0) return 0;
+    return businesses.reduce((sum, b) => sum + getBusinessLevy(b), 0);
+  }, [businesses, getBusinessLevy]);
+
+  const calculateSelectedTotal = useCallback(() => {
+    if (!selectedBusinessIdsLocal || selectedBusinessIdsLocal.length === 0) return 0;
+    return businesses
+      .filter(b => selectedBusinessIdsLocal.includes(b.id))
+      .reduce((sum, b) => sum + getBusinessLevy(b), 0);
+  }, [selectedBusinessIdsLocal, businesses, getBusinessLevy]);
+
+  const totalAll = calculateTotalAll();
+  const selectedTotal = calculateSelectedTotal();
+  
+  const amountToPay = isPartial 
+    ? (todayPaymentStatus?.total_due_today || 0) 
+    : (selectedBusinessIdsLocal.length > 0 ? selectedTotal : totalAll);
+  const monthlyTotal = mode === 'daily' ? (amountToPay * 30) : null;
+
+  // ============================================
+  // POLLING
+  // ============================================
+  const stopPolling = useCallback(() => {
     if (pollingIntervalRef.current) {
       clearInterval(pollingIntervalRef.current);
       pollingIntervalRef.current = null;
@@ -95,225 +147,371 @@ const PaymentScreen = ({ navigation, route }) => {
       clearTimeout(pollingTimeoutRef.current);
       pollingTimeoutRef.current = null;
     }
-    if (receiptCheckIntervalRef.current) {
-      clearInterval(receiptCheckIntervalRef.current);
-      receiptCheckIntervalRef.current = null;
-    }
-  };
+    setIsPolling(false);
+    setPollingAttempts(0);
+  }, []);
 
-  const checkReceiptDirectly = async (receiptNumber) => {
-    try {
-      const response = await paymentService.getReceipt(receiptNumber);
-      if (response && response.success && response.receipt) {
-        return true;
-      }
-      return false;
-    } catch (err) {
-      return false;
-    }
-  };
-
-  const startPolling = (checkoutIdValue) => {
-    pollingIntervalRef.current = setInterval(async () => {
-      try {
-        const response = await paymentService.checkPaymentStatus(checkoutIdValue);
-        
-        if (response.status === 'completed' && response.receipt_number) {
-          stopPolling();
-          setIsProcessingPayment(false);
-          
-          // Refresh payment status
-          await checkTodayPayment();
-          
-          const receiptExists = await checkReceiptDirectly(response.receipt_number);
-          if (receiptExists) {
-            navigation.replace('Receipt', {
-              receiptNumber: response.receipt_number,
-            });
-          } else {
-            setTimeout(async () => {
-              navigation.replace('Receipt', {
-                receiptNumber: response.receipt_number,
-              });
-            }, 1000);
-          }
-        } else if (response.status === 'failed') {
-          stopPolling();
-          setIsProcessingPayment(false);
-          Alert.alert(t('error') || 'Error', t('payment_failed') || 'Payment failed. Please try again.');
-          navigation.replace('TraderHome');
-        }
-      } catch (err) {
-        // Silent error
-      }
-    }, 2000);
-    
-    pollingTimeoutRef.current = setTimeout(() => {
-      stopPolling();
-      if (isProcessingPayment) {
-        setIsProcessingPayment(false);
-        Alert.alert(
-          t('payment_pending') || 'Payment Pending',
-          t('payment_still_processing') || 'Your payment is still being processed. You will receive a notification when complete.',
-          [{ text: t('ok') || 'OK', onPress: () => navigation.replace('TraderHome') }]
-        );
-      }
-    }, 60000);
-  };
-
-  const startReceiptMonitoring = (expectedReceiptNumber) => {
-    receiptCheckIntervalRef.current = setInterval(async () => {
-      try {
-        const response = await paymentService.getReceipt(expectedReceiptNumber);
-        if (response && response.success && response.receipt) {
-          stopPolling();
-          setIsProcessingPayment(false);
-          await checkTodayPayment();
-          navigation.replace('Receipt', {
-            receiptNumber: expectedReceiptNumber,
-          });
-        }
-      } catch (err) {
-        // Silent error
-      }
-    }, 1500);
-    
-    setTimeout(() => {
-      if (receiptCheckIntervalRef.current) {
-        clearInterval(receiptCheckIntervalRef.current);
-        receiptCheckIntervalRef.current = null;
-      }
-    }, 30000);
-  };
-
-  const handleSelectMethod = (methodId) => {
-    setSelectedMethod(methodId);
-  };
-
-  const handleInitiatePayment = async () => {
-    // ============================================
-    // CHECK: If already paid today - show alert
-    // ============================================
-    const paidToday = await checkTodayPayment();
-    
-    if (paidToday) {
+  // ============================================
+  // ✅ PAYMENT INITIATION - FIXED (removed unused 't' dependency)
+  // ============================================
+  const handleInitiatePayment = useCallback(async () => {
+    if (isAllPaid) {
       Alert.alert(
-        t('already_paid') || 'Already Paid',
-        t('already_paid_message') || 'You have already paid your levy for today. Thank you!',
-        [{ text: t('ok') || 'OK' }]
+        'Already Paid',
+        'All businesses have been paid for today. Thank you!',
+        [{ text: 'OK', onPress: () => navigation.goBack() }]
       );
+      return;
+    }
+
+    if (!selectedBusinessIdsLocal || selectedBusinessIdsLocal.length === 0) {
+      Alert.alert('Error', 'Please select at least one business to pay for');
+      return;
+    }
+
+    if (amountToPay <= 0) {
+      Alert.alert('Error', 'Invalid amount. Please select businesses to pay for.');
       return;
     }
 
     if (!selectedMethod) {
-      Alert.alert(
-        t('error') || 'Error', 
-        t('select_payment_method') || 'Please select a payment method'
-      );
+      Alert.alert('Error', 'Please select a payment method');
       return;
     }
 
-    setIsLoading(true);
+    setUiLoading(true);
+
     try {
-      const response = await initiatePayment(amountToPay, user?.phone_number);
+      const response = await initiatePayment(amountToPay, user?.phone_number, selectedBusinessIdsLocal);
       
       if (response.success) {
-        setCheckoutId(response.checkout_id);
+        const newCheckoutId = response.payment?.checkout_id || response.checkout_id;
+        
+        if (!newCheckoutId) {
+          Alert.alert('Error', 'Payment initiation failed. Please try again.');
+          setUiLoading(false);
+          return;
+        }
+        
+        setCheckoutId(newCheckoutId);
         setPin('');
         setShowPinModal(true);
       } else {
-        Alert.alert(
-          t('error') || 'Error', 
-          response.error || t('payment_initiation_failed') || 'Payment initiation failed'
-        );
+        Alert.alert('Error', response.error || 'Payment initiation failed');
       }
     } catch (error) {
-      let errorMsg = t('network_error') || 'Network error. Please try again.';
-      
-      // Check for duplicate payment error
-      if (error?.data?.error?.includes('already exists') || 
-          error?.message?.includes('duplicate key') ||
-          error?.data?.error?.includes('already paid')) {
-        errorMsg = t('already_paid_message') || 'You have already paid your levy for today. Thank you!';
-        // Refresh payment status
+      let errorMsg = 'Network error. Please try again.';
+      if (error?.data?.error?.includes('already')) {
+        errorMsg = 'All businesses have already been paid for today. Thank you!';
         await checkTodayPayment();
-        // Also refresh dashboard to update UI
         await fetchDashboard();
       } else if (error?.data?.error) {
         errorMsg = error.data.error;
-      } else if (error?.error) {
-        errorMsg = error.error;
       } else if (error?.message) {
         errorMsg = error.message;
       }
-      
-      Alert.alert(t('error') || 'Error', errorMsg);
+      Alert.alert('Error', errorMsg);
     } finally {
-      setIsLoading(false);
+      setUiLoading(false);
     }
-  };
+  }, [
+    isAllPaid, 
+    selectedBusinessIdsLocal, 
+    amountToPay, 
+    selectedMethod, 
+    initiatePayment, 
+    user, 
+    checkTodayPayment, 
+    fetchDashboard, 
+    navigation
+    // ❌ REMOVED: 't' - haitumiki ndani ya callback
+  ]);
 
-  const handleConfirmPayment = async () => {
-    if (!pin || pin.length !== 4) {
-      Alert.alert(
-        t('error') || 'Error', 
-        t('enter_pin') || 'Please enter your 4-digit PIN'
-      );
+  // ============================================
+  // AUTO RETRY
+  // ============================================
+  const handleAutoRetry = useCallback(async () => {
+    console.log('[PaymentScreen] Auto-retrying payment...');
+    setRetryMessage('Retrying payment...');
+    stopPolling();
+    
+    setTimeout(async () => {
+      try {
+        const status = await checkTodayPayment();
+        if (status?.has_paid === true || status?.status === 'completed') {
+          setRetryMessage('');
+          navigation.replace('TraderHome');
+          return;
+        }
+        await handleInitiatePayment();
+        setRetryMessage('');
+      } catch (error) {
+        console.error('[PaymentScreen] Auto-retry failed:', error);
+        setRetryMessage('Payment failed. Please try again.');
+      }
+    }, 2000);
+  }, [checkTodayPayment, handleInitiatePayment, navigation, stopPolling]);
+
+  // ============================================
+  // ✅ START POLLING - FIXED
+  // ============================================
+  const startPollingForCompletion = useCallback(async () => {
+    console.log('[PaymentScreen] Starting polling for completion...');
+    setIsPolling(true);
+    setPollingAttempts(0);
+    setRetryMessage('Processing payment...');
+    
+    const maxAttempts = 25;
+    
+    if (pollingIntervalRef.current) {
+      clearInterval(pollingIntervalRef.current);
+    }
+    
+    pollingIntervalRef.current = setInterval(async () => {
+      setPollingAttempts(prev => prev + 1);
+      const currentAttempt = pollingAttempts + 1;
+      
+      console.log(`[PaymentScreen] Polling attempt ${currentAttempt}/${maxAttempts}`);
+      
+      try {
+        const status = await checkTodayPayment();
+        
+        // ✅ Check if payment completed
+        const isPaid = status?.has_paid === true || status?.status === 'paid' || status?.status === 'completed';
+        
+        if (isPaid) {
+          console.log('[PaymentScreen] ✅ Payment completed!');
+          stopPolling();
+          setIsProcessingPayment(false);
+          setRetryMessage('');
+          
+          // ✅ Get receipt number from multiple sources
+          const receiptNumber = status?.receipt_number || status?.receipt?.receipt_number || null;
+          
+          if (receiptNumber) {
+            console.log('[PaymentScreen] ✅ Navigating to Receipt with:', receiptNumber);
+            navigation.replace('Receipt', { receiptNumber });
+          } else {
+            console.log('[PaymentScreen] ⚠️ No receipt number, going home');
+            navigation.replace('TraderHome');
+          }
+          return;
+        }
+        
+        // ✅ Check if payment failed
+        if (status?.status === 'failed') {
+          console.log('[PaymentScreen] ❌ Payment failed');
+          stopPolling();
+          setIsProcessingPayment(false);
+          Alert.alert('Error', 'Payment failed. Please try again.', [{ text: 'OK', onPress: () => navigation.replace('TraderHome') }]);
+          return;
+        }
+        
+        // ✅ Check timeout
+        if (currentAttempt >= maxAttempts) {
+          console.log('[PaymentScreen] ⏰ Polling timeout');
+          stopPolling();
+          setIsProcessingPayment(false);
+          Alert.alert('Timeout', 'Payment is taking longer than expected. Please check your payment status.', [{ text: 'OK', onPress: () => navigation.replace('TraderHome') }]);
+          return;
+        }
+        
+        // Update progress
+        if (status?.status === 'processing') {
+          setRetryMessage(`Payment is being processed... (${currentAttempt}/${maxAttempts})`);
+        }
+        
+      } catch (error) {
+        console.error('[PaymentScreen] Polling error:', error);
+      }
+    }, 3000);
+    
+    // Timeout after 75 seconds
+    pollingTimeoutRef.current = setTimeout(() => {
+      if (pollingIntervalRef.current) {
+        console.log('[PaymentScreen] ⏰ Polling timeout');
+        stopPolling();
+        setIsProcessingPayment(false);
+        Alert.alert('Timeout', 'Payment is taking longer than expected. Please check your payment status.', [{ text: 'OK', onPress: () => navigation.replace('TraderHome') }]);
+      }
+    }, 80000);
+  }, [checkTodayPayment, navigation, stopPolling, pollingAttempts]);
+
+  // ============================================
+  // EFFECTS
+  // ============================================
+  useEffect(() => {
+    const checkStatus = async () => {
+      const status = await checkTodayPayment();
+      
+      if (status?.has_paid === true || status?.status === 'paid' || status?.status === 'completed') {
+        if (status.receipt_number) {
+          navigation.replace('Receipt', { receiptNumber: status.receipt_number });
+        } else {
+          navigation.replace('TraderHome');
+        }
+        return;
+      }
+      
+      if (status?.status === 'processing') {
+        setIsProcessingPayment(true);
+        setProcessingMessage('Your payment is being processed...');
+        startPollingForCompletion();
+        return;
+      }
+      
+      if (status?.status === 'failed' || status?.status === 'pending') {
+        if (status?.has_any_paid === false) {
+          await handleAutoRetry();
+        }
+        return;
+      }
+      
+      // ✅ Auto-select unpaid businesses for partial payment
+      if ((status?.businesses_paid || 0) > 0 && status?.has_paid !== true) {
+        const unpaid = status?.businesses?.filter(b => !b.has_paid && !b.has_excuse) || [];
+        if (unpaid.length > 0) {
+          const unpaidIds = unpaid.map(b => b.id);
+          setSelectedBusinessIdsLocal(unpaidIds);
+          selectBusinesses(unpaidIds);
+          setPartialMessage(`Paying for ${unpaid.length} remaining business(es)`);
+        }
+      }
+    };
+    
+    checkStatus();
+    
+    return () => {
+      stopPolling();
+    };
+  }, [checkTodayPayment, selectBusinesses, stopPolling, startPollingForCompletion, handleAutoRetry, navigation]);
+
+  // ✅ Initialize: select all businesses by default
+  useEffect(() => {
+    if (businesses && businesses.length > 0 && !isInitialized && !isPartial && !isAllPaid) {
+      const allIds = businesses.map(b => b.id);
+      setSelectedBusinessIdsLocal(allIds);
+      selectBusinesses(allIds);
+      setIsInitialized(true);
+    }
+  }, [businesses, isInitialized, selectBusinesses, isPartial, isAllPaid]);
+
+  // ✅ Debug: Track payment status version
+  useEffect(() => {
+    console.log('[PaymentScreen] Payment status version:', paymentStatusVersion);
+  }, [paymentStatusVersion]);
+
+  // ============================================
+  // HANDLERS
+  // ============================================
+  const handleToggleBusiness = useCallback((businessId) => {
+    setSelectedBusinessIdsLocal(prev => {
+      if (prev.includes(businessId)) {
+        return prev.filter(id => id !== businessId);
+      } else {
+        return [...prev, businessId];
+      }
+    });
+  }, []);
+
+  const handleSelectAllBusinesses = useCallback(() => {
+    const allIds = businesses.map(b => b.id);
+    setSelectedBusinessIdsLocal(allIds);
+  }, [businesses]);
+
+  const handleClearSelection = useCallback(() => {
+    setSelectedBusinessIdsLocal([]);
+  }, []);
+
+  const handleConfirmBusinessSelection = useCallback(() => {
+    selectBusinesses(selectedBusinessIdsLocal);
+    setShowBusinessModal(false);
+  }, [selectBusinesses, selectedBusinessIdsLocal]);
+
+  const handleSelectMethod = useCallback((methodId) => {
+    setSelectedMethod(methodId);
+  }, []);
+
+  // ============================================
+  // ✅ CONFIRM PAYMENT - FIXED
+  // ============================================
+  const handleConfirmPayment = useCallback(async () => {
+    const checkoutString = String(checkoutId || '').trim();
+    const pinString = String(pin || '').trim();
+    
+    if (!checkoutString || checkoutString.length < 5) {
+      Alert.alert('Error', 'Invalid payment session. Please try again.');
+      return;
+    }
+    
+    if (!pinString || pinString.length !== 4) {
+      Alert.alert('Error', 'Please enter your 4-digit PIN');
+      return;
+    }
+    
+    if (!/^\d{4}$/.test(pinString)) {
+      Alert.alert('Error', 'PIN must contain only numbers');
       return;
     }
 
     setIsProcessingPayment(true);
-    setProcessingMessage(t('processing_payment') || 'Processing your payment...');
+    setProcessingMessage('Processing your payment...');
     setShowPinModal(false);
     
     try {
-      const response = await confirmPayment(checkoutId, pin);
+      const response = await confirmPayment(checkoutString, pinString);
       
-      if (response.success && response.status === 'processing') {
-        setProcessingMessage(t('payment_being_processed') || 'Payment is being processed...');
-        
-        if (response.receipt_number) {
-          startReceiptMonitoring(response.receipt_number);
-        } else {
-          startPolling(checkoutId);
-        }
-      } else if (response.success && response.receipt_number) {
+      // ✅ CASE 1: Payment already completed
+      if (response.success && response.receipt_number) {
         setIsProcessingPayment(false);
         await fetchDashboard();
         await checkTodayPayment();
-        navigation.replace('Receipt', {
-          receiptNumber: response.receipt_number,
-        });
-      } else {
-        setIsProcessingPayment(false);
-        Alert.alert(t('error') || 'Error', response.error || t('payment_failed'));
-        navigation.replace('TraderHome');
+        navigation.replace('Receipt', { receiptNumber: response.receipt_number });
+        return;
       }
+      
+      // ✅ CASE 2: Payment processing
+      if (response.success && response.status === 'processing') {
+        setProcessingMessage('Payment is being processed...');
+        startPollingForCompletion();
+        return;
+      }
+      
+      // ✅ CASE 3: Payment failed
+      setIsProcessingPayment(false);
+      Alert.alert('Error', response.error || response.message || 'Payment failed');
+      navigation.replace('TraderHome');
+      
     } catch (error) {
       setIsProcessingPayment(false);
-      let errorMsg = t('network_error') || 'Network error. Please try again.';
-      if (error?.data?.error) {
+      let errorMsg = 'Network error. Please try again.';
+      if (error?.response?.data?.error) {
+        errorMsg = error.response.data.error;
+      } else if (error?.data?.error) {
         errorMsg = error.data.error;
-      } else if (error?.error) {
-        errorMsg = error.error;
       } else if (error?.message) {
         errorMsg = error.message;
       }
-      Alert.alert(t('error') || 'Error', errorMsg);
+      Alert.alert('Error', errorMsg);
       navigation.replace('TraderHome');
     }
-  };
+  }, [checkoutId, pin, confirmPayment, startPollingForCompletion, fetchDashboard, checkTodayPayment, navigation]);
 
-  const handleCancelPayment = () => {
+  // ============================================
+  // CANCEL PAYMENT
+  // ============================================
+  const handleCancelPayment = useCallback(() => {
     setShowPinModal(false);
     setPin('');
     setIsProcessingPayment(false);
     stopPolling();
-  };
+  }, [stopPolling]);
 
-  const renderPinKeyboard = () => {
+  // ============================================
+  // RENDER PIN KEYBOARD
+  // ============================================
+  const renderPinKeyboard = useCallback(() => {
     const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'];
-    
     return (
       <View style={styles.pinKeyboard}>
         {keys.map((key, index) => (
@@ -340,57 +538,76 @@ const PaymentScreen = ({ navigation, route }) => {
         ))}
       </View>
     );
-  };
+  }, [pin, isProcessingPayment]);
 
-  const getSelectedMethodLogo = () => {
+  // ============================================
+  // HELPERS
+  // ============================================
+  const getSelectedMethodLogo = useCallback(() => {
     const method = PAYMENT_METHODS.find(m => m.id === selectedMethod);
-    if (method?.logo) {
-      return method.logo;
-    }
-    if (selectedMethod && paymentLogos[selectedMethod]) {
-      return paymentLogos[selectedMethod];
-    }
+    if (method?.logo) return method.logo;
+    if (selectedMethod && paymentLogos[selectedMethod]) return paymentLogos[selectedMethod];
     return MPesaLogo;
-  };
+  }, [selectedMethod]);
 
-  const getSelectedMethodName = () => {
+  const getSelectedMethodName = useCallback(() => {
     const method = PAYMENT_METHODS.find(m => m.id === selectedMethod);
     return method?.name || selectedMethod || 'Unknown';
-  };
+  }, [selectedMethod]);
+
+  const getAmountLabel = useCallback(() => {
+    return mode === 'daily' ? 'Tozo ya Leo' : 'Tozo ya Mwezi';
+  }, [mode]);
 
   // ============================================
-  // AMOUNT DISPLAY LABELS - ONLY AMOUNT
+  // CONDITIONAL RENDERING
   // ============================================
-  const getAmountLabel = () => {
-    if (mode === 'daily') {
-      return t('today_levy') || 'Tozo ya Leo';
-    } else {
-      return t('monthly_levy') || 'Tozo ya Mwezi';
-    }
-  };
+  
+  if (traderLoading) {
+    return <LoadingSpinner fullPage text="Loading..." />;
+  }
 
-  // ============================================
-  // RENDER: ALREADY PAID TODAY - Show on Dashboard
-  // ============================================
-  if (hasPaidToday) {
+  if (isAllPaid) {
     return (
       <View style={styles.container}>
-        <Header title={t('payment') || 'Payment'} showBack={true} />
+        <Header title="Payment" showBack={true} />
         <View style={styles.alreadyPaidContainer}>
           <Icon name="check-circle" size={80} color={colors.success || '#28a745'} />
-          <Text style={styles.alreadyPaidTitle}>
-            {t('already_paid') || 'Already Paid Today'}
-          </Text>
-          <Text style={styles.alreadyPaidSubtext}>
-            {t('already_paid_message') || 'You have already paid your levy for today. Thank you!'}
-          </Text>
-          <TouchableOpacity
-            style={styles.goBackButton}
-            onPress={() => navigation.goBack()}
-          >
-            <Text style={styles.goBackButtonText}>
-              {t('go_back') || 'Go Back'}
-            </Text>
+          <Text style={styles.alreadyPaidTitle}>Already Paid Today</Text>
+          <Text style={styles.alreadyPaidSubtext}>All your businesses have been paid for today. Thank you!</Text>
+          <TouchableOpacity style={styles.goBackButton} onPress={() => navigation.goBack()}>
+            <Text style={styles.goBackButtonText}>Go Back</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
+
+  if (isProcessingPayment || isPolling) {
+    return (
+      <View style={styles.container}>
+        <Header title="Payment" showBack={false} />
+        <View style={styles.processingContainer}>
+          <ActivityIndicator size="large" color={colors.primary} />
+          <Text style={styles.processingTitle}>Processing Payment</Text>
+          <Text style={styles.processingMessage}>{isPolling ? retryMessage || 'Your payment is being processed...' : processingMessage}</Text>
+          {isPolling && <Text style={styles.processingSubtext}>Please wait, do not close the app</Text>}
+          {isPolling && pollingAttempts > 10 && <Text style={styles.processingSubtext}>This is taking longer than expected...</Text>}
+        </View>
+      </View>
+    );
+  }
+
+  if (!businesses || businesses.length === 0) {
+    return (
+      <View style={styles.container}>
+        <Header title="Payment" showBack={true} />
+        <View style={styles.noBusinessContainer}>
+          <Icon name="store-off" size={60} color={colors.gray400} />
+          <Text style={styles.noBusinessTitle}>No Businesses Found</Text>
+          <Text style={styles.noBusinessText}>You don't have any active businesses to pay for.</Text>
+          <TouchableOpacity style={styles.goBackButton} onPress={() => navigation.goBack()}>
+            <Text style={styles.goBackButtonText}>Go Back</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -398,65 +615,62 @@ const PaymentScreen = ({ navigation, route }) => {
   }
 
   // ============================================
-  // RENDER: PROCESSING PAYMENT
-  // ============================================
-  if (isProcessingPayment) {
-    return (
-      <View style={styles.container}>
-        <Header title={t('payment') || 'Payment'} showBack={false} />
-        <View style={styles.processingContainer}>
-          <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.processingTitle}>{t('processing_payment') || 'Processing Payment'}</Text>
-          <Text style={styles.processingMessage}>{processingMessage}</Text>
-          <Text style={styles.processingSubtext}>{t('do_not_close') || 'Please wait, do not close the app'}</Text>
-        </View>
-      </View>
-    );
-  }
-
-  // ============================================
-  // RENDER: MAIN PAYMENT SCREEN
+  // ✅ MAIN RENDER
   // ============================================
   return (
     <View style={styles.container}>
-      <Header title={t('select_payment_method') || 'Select Payment Method'} showBack={true} />
+      <Header title="Select Payment Method" showBack={true} />
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-      >
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        {/* Banner */}
         <View style={styles.bannerContainer}>
-          <View style={styles.bannerIcon}>
-            <Icon name="cash" size={24} color={colors.primary} />
-          </View>
+          <View style={styles.bannerIcon}><Icon name="cash" size={24} color={colors.primary} /></View>
           <View style={styles.bannerContent}>
-            <Text style={styles.bannerTitle}>
-              {mode === 'daily' ? (t('pay_today_levy') || 'Lipa Tozo ya Leo') : (t('pay_your_levy') || 'Lipa Tozo Yako')}
-            </Text>
-            <Text style={styles.bannerSubtitle}>
-              {t('complete_payment_message') || 'Kamilisha malipo yako kwa usalama kupitia simu yako'}
-            </Text>
+            <Text style={styles.bannerTitle}>{mode === 'daily' ? 'Lipa Tozo ya Leo' : 'Lipa Tozo Yako'}</Text>
+            <Text style={styles.bannerSubtitle}>Kamilisha malipo yako kwa usalama kupitia simu yako</Text>
           </View>
         </View>
 
-        {/* ============================================
-            AMOUNT CARD - ONLY AMOUNT, NO CATEGORY/RATE
-            ============================================ */}
-        <View style={styles.amountCard}>
+        {/* Partial Payment Banner */}
+        {showPartialBanner && (
+          <View style={styles.partialBanner}>
+            <Icon name="info" size={20} color={colors.warning || '#F59E0B'} />
+            <Text style={styles.partialBannerText}>Umeshalipa baadhi ya biashara zako leo. Kiasi kilichobakia kinaonyeshwa hapa chini.</Text>
+          </View>
+        )}
+
+        {/* Amount Card */}
+        <TouchableOpacity 
+          style={styles.amountCard} 
+          onPress={() => hasMultipleBusinesses && setShowBusinessModal(true)} 
+          activeOpacity={hasMultipleBusinesses ? 0.7 : 1}
+        >
           <Text style={styles.amountLabel}>{getAmountLabel()}</Text>
-          <Text style={styles.amountValue}>{amountToPay?.toLocaleString()} TZS</Text>
+          <Text style={styles.amountValue}>{amountToPay > 0 ? amountToPay?.toLocaleString() : '0'} TZS</Text>
           
-          {mode === 'daily' && monthlyTotal && (
-            <View style={styles.monthlyTotalContainer}>
-              <Text style={styles.monthlyTotalText}>
-                {t('total_for_month') || 'Jumla ya Mwezi'}: {monthlyTotal?.toLocaleString()} TZS
-              </Text>
+          {hasMultipleBusinesses && (
+            <View style={styles.businessInfoContainer}>
+              <Icon name="store" size={14} color={colors.primary} />
+              <Text style={styles.businessInfoText}>{selectedBusinessIdsLocal.length} of {businesses?.length || 0} businesses selected</Text>
+              <Icon name="chevron-down" size={16} color={colors.primary} />
             </View>
           )}
-        </View>
-        {/* ============================================ */}
+          
+          {!hasMultipleBusinesses && businesses && businesses.length === 1 && (
+            <View style={styles.businessInfoContainer}>
+              <Icon name="store" size={14} color={colors.primary} />
+              <Text style={styles.businessInfoText}>{getBusinessName(businesses[0])}</Text>
+            </View>
+          )}
+          
+          {mode === 'daily' && monthlyTotal && monthlyTotal > 0 && (
+            <View style={styles.monthlyTotalContainer}>
+              <Text style={styles.monthlyTotalText}>Jumla ya Mwezi: {monthlyTotal?.toLocaleString()} TZS</Text>
+            </View>
+          )}
+        </TouchableOpacity>
 
-        <Text style={styles.sectionTitle}>{t('select_payment_method') || 'Chagua Njia ya Kulipa'}</Text>
+        <Text style={styles.sectionTitle}>Chagua Njia ya Kulipa</Text>
         
         {PAYMENT_METHODS.map((method) => (
           <PaymentMethodCard
@@ -469,38 +683,54 @@ const PaymentScreen = ({ navigation, route }) => {
           />
         ))}
 
+        {/* Confirm Button */}
         <TouchableOpacity 
-          style={styles.confirmButtonWrapper}
+          style={[
+            styles.confirmButtonWrapper, 
+            (!selectedMethod || amountToPay <= 0) && styles.confirmButtonDisabled
+          ]}
           onPress={handleInitiatePayment}
-          disabled={isLoading}
+          disabled={uiLoading || !selectedMethod || amountToPay <= 0}
           activeOpacity={0.8}
         >
           <View style={styles.confirmButtonInner}>
-            {isLoading ? (
+            {uiLoading ? (
               <ActivityIndicator size="small" color={colors.white} />
             ) : (
               <>
                 <Icon name="check-circle" size={20} color={colors.white} style={styles.confirmButtonIcon} />
-                <Text style={styles.confirmButtonText}>
-                  {t('pay_now') || 'Lipa Sasa'}
-                </Text>
+                <Text style={styles.confirmButtonText}>{amountToPay > 0 ? 'Lipa Sasa' : 'Select Businesses'}</Text>
               </>
             )}
           </View>
         </TouchableOpacity>
       </ScrollView>
 
+      {/* Business Selection Modal */}
+      {hasMultipleBusinesses && (
+        <BusinessSelectionModal
+          visible={showBusinessModal}
+          businesses={businesses}
+          selectedIds={selectedBusinessIdsLocal}
+          onToggle={handleToggleBusiness}
+          onSelectAll={handleSelectAllBusinesses}
+          onClear={handleClearSelection}
+          onConfirm={handleConfirmBusinessSelection}
+          onClose={() => setShowBusinessModal(false)}
+          totalAmount={amountToPay}
+          getBusinessName={getBusinessName}
+          getBusinessLevy={getBusinessLevy}
+          partialMessage={partialMessage}
+          isPartial={isPartial}
+        />
+      )}
+
       {/* PIN Modal */}
-      <Modal
-        visible={showPinModal}
-        transparent
-        animationType="fade"
-        onRequestClose={handleCancelPayment}
-      >
+      <Modal visible={showPinModal} transparent animationType="fade" onRequestClose={handleCancelPayment}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalContainer}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>{t('confirm_payment') || 'Thibitisha Malipo'}</Text>
+              <Text style={styles.modalTitle}>Thibitisha Malipo</Text>
               {!isProcessingPayment && (
                 <TouchableOpacity onPress={handleCancelPayment}>
                   <Icon name="close" size={24} color={colors.gray500} />
@@ -510,39 +740,27 @@ const PaymentScreen = ({ navigation, route }) => {
 
             <View style={styles.modalContent}>
               <View style={styles.modalAmountCard}>
-                <Text style={styles.modalAmountLabel}>{t('amount') || 'Kiasi'}</Text>
+                <Text style={styles.modalAmountLabel}>Kiasi</Text>
                 <Text style={styles.modalAmount}>{amountToPay?.toLocaleString()} TZS</Text>
-                {mode === 'daily' && monthlyTotal && (
-                  <Text style={styles.modalAmountSubtext}>
-                    {t('total_for_month') || 'Jumla ya Mwezi'}: {monthlyTotal?.toLocaleString()} TZS
-                  </Text>
+                {mode === 'daily' && monthlyTotal && monthlyTotal > 0 && (
+                  <Text style={styles.modalAmountSubtext}>Jumla ya Mwezi: {monthlyTotal?.toLocaleString()} TZS</Text>
                 )}
               </View>
               
               <View style={styles.modalMethodCard}>
                 <View style={styles.modalMethodLeft}>
-                  {getSelectedMethodLogo() && (
-                    <Image 
-                      source={getSelectedMethodLogo()} 
-                      style={styles.modalMethodLogo} 
-                      resizeMode="contain"
-                    />
-                  )}
-                  <Text style={styles.modalMethodLabel}>{t('method') || 'Njia'}:</Text>
+                  {getSelectedMethodLogo() && <Image source={getSelectedMethodLogo()} style={styles.modalMethodLogo} resizeMode="contain" />}
+                  <Text style={styles.modalMethodLabel}>Njia:</Text>
                 </View>
                 <Text style={styles.modalMethod}>{getSelectedMethodName()}</Text>
               </View>
 
-              <Text style={styles.pinLabel}>
-                {t('enter_your_pin') || 'Weka Namba Siri yako ya tarakimu 4 kuthibitisha malipo'}
-              </Text>
+              <Text style={styles.pinLabel}>Weka Namba Siri yako ya tarakimu 4 kuthibitisha malipo</Text>
               
               <View style={styles.pinDotsContainer}>
                 {[0, 1, 2, 3].map((i) => (
                   <View key={i} style={[styles.pinDot, pin.length > i && styles.pinDotFilled]}>
-                    <Text style={styles.pinDotText}>
-                      {pin.length > i ? '●' : '○'}
-                    </Text>
+                    <Text style={styles.pinDotText}>{pin.length > i ? '●' : '○'}</Text>
                   </View>
                 ))}
               </View>
@@ -551,22 +769,19 @@ const PaymentScreen = ({ navigation, route }) => {
             </View>
 
             <View style={styles.modalFooter}>
-              <TouchableOpacity
-                style={[styles.modalButton, styles.modalButtonCancel]}
-                onPress={handleCancelPayment}
-              >
-                <Text style={styles.modalButtonCancelText}>{t('cancel') || 'Ghairi'}</Text>
+              <TouchableOpacity style={[styles.modalButton, styles.modalButtonCancel]} onPress={handleCancelPayment}>
+                <Text style={styles.modalButtonCancelText}>Ghairi</Text>
               </TouchableOpacity>
-              <TouchableOpacity
+              <TouchableOpacity 
                 style={[
                   styles.modalButton, 
                   styles.modalButtonConfirm, 
                   pin.length !== 4 && styles.modalButtonDisabled
-                ]}
-                onPress={handleConfirmPayment}
+                ]} 
+                onPress={handleConfirmPayment} 
                 disabled={pin.length !== 4}
               >
-                <Text style={styles.modalButtonConfirmText}>{t('confirm') || 'Thibitisha'}</Text>
+                <Text style={styles.modalButtonConfirmText}>Thibitisha</Text>
               </TouchableOpacity>
             </View>
           </View>

@@ -1,3 +1,5 @@
+// src/context/TraderContext.js - FIXED
+
 import React, { createContext, useState, useContext, useCallback } from 'react';
 import { useAuth } from './AuthContext';
 import { traderService } from '../services/trader';
@@ -21,76 +23,215 @@ export const TraderProvider = ({ children }) => {
   const [idCard, setIdCard] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   
-  // Payment status
+  // BUSINESS STATE
+  const [businesses, setBusinesses] = useState([]);
+  const [selectedBusinessIds, setSelectedBusinessIds] = useState([]);
+  const [totalDailyLevy, setTotalDailyLevy] = useState(0);
+  const [totalMonthlyLevy, setTotalMonthlyLevy] = useState(0);
+  const [hasMultipleBusinesses, setHasMultipleBusinesses] = useState(false);
+  const [businessPaymentSummary, setBusinessPaymentSummary] = useState(null);
+  
+  // ✅ PAYMENT STATUS - WITH VERSION COUNTER
   const [hasPaidToday, setHasPaidToday] = useState(false);
   const [lastPaymentAmount, setLastPaymentAmount] = useState(null);
   const [lastPaymentTime, setLastPaymentTime] = useState(null);
+  const [todayPaymentStatus, setTodayPaymentStatus] = useState(null);
+  const [monthlyPaymentStatus, setMonthlyPaymentStatus] = useState(null);
+  const [paymentStatusVersion, setPaymentStatusVersion] = useState(0); // ✅ FORCE RE-RENDER
 
-  // ========== DASHBOARD ==========
+  // ============================================
+  // BUSINESS METHODS
+  // ============================================
+  
+  const fetchBusinesses = useCallback(async () => {
+    if (!isAuthenticated) return null;
+    
+    setIsLoading(true);
+    try {
+      const data = await traderService.getBusinesses();
+      if (data.success) {
+        setBusinesses(data.businesses || []);
+        setTotalDailyLevy(data.total_daily_levy || 0);
+        setTotalMonthlyLevy(data.total_monthly_levy || 0);
+        setHasMultipleBusinesses(data.has_multiple_businesses || false);
+        
+        if (data.businesses && data.businesses.length > 0 && selectedBusinessIds.length === 0) {
+          const allIds = data.businesses.map(b => b.id);
+          setSelectedBusinessIds(allIds);
+        }
+        
+        return data;
+      }
+      return null;
+    } catch (error) {
+      console.error('Fetch businesses error:', error);
+      return null;
+    } finally {
+      setIsLoading(false);
+    }
+  }, [isAuthenticated, selectedBusinessIds.length]);
+
+  const getBusinessPaymentSummary = useCallback(async (businessIds = null, date = null) => {
+    if (!isAuthenticated) return null;
+    
+    try {
+      const data = await traderService.getBusinessPaymentSummary(businessIds, date);
+      if (data.success) {
+        setBusinessPaymentSummary(data);
+        return data;
+      }
+      return null;
+    } catch (error) {
+      console.error('Get business payment summary error:', error);
+      return null;
+    }
+  }, [isAuthenticated]);
+
+  const selectBusinesses = useCallback((ids) => {
+    setSelectedBusinessIds(ids);
+  }, []);
+
+  const toggleBusinessSelection = useCallback((businessId) => {
+    setSelectedBusinessIds(prev => {
+      if (prev.includes(businessId)) {
+        return prev.filter(id => id !== businessId);
+      } else {
+        return [...prev, businessId];
+      }
+    });
+  }, []);
+
+  const selectAllBusinesses = useCallback(() => {
+    const allIds = businesses.map(b => b.id);
+    setSelectedBusinessIds(allIds);
+  }, [businesses]);
+
+  const clearBusinessSelection = useCallback(() => {
+    setSelectedBusinessIds([]);
+  }, []);
+
+  const getSelectedBusinesses = useCallback(() => {
+    return businesses.filter(b => selectedBusinessIds.includes(b.id));
+  }, [businesses, selectedBusinessIds]);
+
+  const getSelectedTotalLevy = useCallback(() => {
+    return getSelectedBusinesses().reduce((sum, b) => sum + (b.daily_levy || b.fixed_daily_levy || 0), 0);
+  }, [getSelectedBusinesses]);
+
+  // ============================================
+  // DASHBOARD
+  // ============================================
   const fetchDashboard = useCallback(async () => {
     if (!isAuthenticated) return;
 
     setIsLoading(true);
     try {
       const data = await traderService.getDashboard();
+      console.log('[TraderContext] Dashboard data:', data);
+      
       if (data.success) {
         setDashboardData(data.data);
+        
+        if (data.data && data.data.business_summary) {
+          const summary = data.data.business_summary;
+          setBusinesses(summary.businesses || []);
+          setTotalDailyLevy(summary.total_daily_levy || 0);
+          setTotalMonthlyLevy(summary.total_monthly_levy || 0);
+          setHasMultipleBusinesses(summary.has_multiple_businesses || false);
+          
+          if (summary.businesses && summary.businesses.length > 0 && selectedBusinessIds.length === 0) {
+            const allIds = summary.businesses.map(b => b.id);
+            setSelectedBusinessIds(allIds);
+          }
+        }
       }
     } catch (error) {
       console.error('Fetch dashboard error:', error);
     } finally {
       setIsLoading(false);
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, selectedBusinessIds.length]);
 
-  // ========== PAYMENT STATUS ==========
+  // ============================================
+  // ✅ CHECK TODAY PAYMENT - WITH VERSION UPDATE
+  // ============================================
   const checkTodayPayment = useCallback(async () => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated) return null;
     
     try {
+      console.log('[TraderContext] Checking today payment...');
       const data = await paymentService.checkTodayPaymentStatus();
-      if (data.success) {
-        setHasPaidToday(data.has_paid || false);
-        if (data.last_payment) {
-          setLastPaymentAmount(data.last_payment.amount);
-          setLastPaymentTime(data.last_payment.date);
-        }
+      console.log('[TraderContext] Today payment status:', JSON.stringify(data, null, 2));
+      
+      // ✅ Extract values with fallbacks
+      const isPaid = data?.has_paid === true || false;
+      const receiptNumber = data?.receipt_number || null;
+      
+      console.log('[TraderContext] Extracted hasPaidToday:', isPaid);
+      console.log('[TraderContext] Receipt number:', receiptNumber);
+      
+      // ✅ Set states AND increment version counter
+      setHasPaidToday(isPaid);
+      setTodayPaymentStatus(data);
+      setPaymentStatusVersion(prev => prev + 1);
+      
+      if (data?.last_payment) {
+        setLastPaymentAmount(data.last_payment.amount);
+        setLastPaymentTime(data.last_payment.date);
       }
-    } catch (error) {
-      console.error('Check today payment error:', error);
-    }
-  }, [isAuthenticated]);
-
-  // ========== DECLARATION ==========
-  const submitDeclaration = useCallback(async (month, year, declaredSales, daysInMonth = 30) => {
-    setIsLoading(true);
-    try {
-      const data = await paymentService.submitDeclaration(month, year, declaredSales, daysInMonth);
+      
+      // ✅ Update businesses with payment status
+      if (data?.businesses && Array.isArray(data.businesses)) {
+        setBusinesses(prev => {
+          const statusMap = {};
+          data.businesses.forEach(s => {
+            statusMap[s.id] = s;
+          });
+          
+          return prev.map(b => {
+            const status = statusMap[b.id];
+            if (status) {
+              return {
+                ...b,
+                has_paid_today: status.has_paid || false,
+                has_excuse_today: status.has_excuse || false,
+                is_compliant_today: status.is_compliant || false,
+                status_today: status.status || 'pending'
+              };
+            }
+            return b;
+          });
+        });
+      }
+      
       return data;
     } catch (error) {
-      console.error('Submit declaration error:', error);
-      throw error;
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
-
-  const getCurrentDeclaration = useCallback(async () => {
-    if (!isAuthenticated) return null;
-    try {
-      const data = await paymentService.getCurrentDeclaration();
-      return data.data;
-    } catch (error) {
-      console.error('Get current declaration error:', error);
+      console.error('Check today payment error:', error);
       return null;
     }
   }, [isAuthenticated]);
 
-  // ========== PAYMENT ==========
-  const initiatePayment = useCallback(async (amount, phoneNumber) => {
+  const checkMonthlyPaymentStatus = useCallback(async () => {
+    if (!isAuthenticated) return;
+    
+    try {
+      const data = await paymentService.getMonthlyPaymentStatus();
+      if (data.success) {
+        setMonthlyPaymentStatus(data.data);
+      }
+    } catch (error) {
+      console.error('Check monthly payment status error:', error);
+    }
+  }, [isAuthenticated]);
+
+  // ============================================
+  // PAYMENT
+  // ============================================
+  const initiatePayment = useCallback(async (amount, phoneNumber, businessIds = null) => {
     setIsLoading(true);
     try {
-      const data = await paymentService.initiatePayment(amount, phoneNumber);
+      const ids = businessIds || (selectedBusinessIds.length > 0 ? selectedBusinessIds : null);
+      const data = await paymentService.initiatePayment(amount, phoneNumber, ids);
       return data;
     } catch (error) {
       console.error('Initiate payment error:', error);
@@ -98,35 +239,107 @@ export const TraderProvider = ({ children }) => {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [selectedBusinessIds]);
 
+  // ============================================
+  // ✅ CONFIRM PAYMENT - WITH VERSION UPDATE
+  // ============================================
   const confirmPayment = useCallback(async (checkoutId, pin) => {
+    const checkoutString = String(checkoutId || '').trim();
+    const pinString = String(pin || '').trim();
+    
+    console.log('[TraderContext] ===== CONFIRM PAYMENT =====');
+    console.log('[TraderContext] checkoutString:', checkoutString);
+    
+    if (!checkoutString) {
+      console.error('[TraderContext] ❌ checkout_id is empty!');
+      throw new Error('Checkout ID is required');
+    }
+    
     setIsLoading(true);
     try {
-      const data = await paymentService.confirmPayment(checkoutId, pin);
+      const data = await paymentService.confirmPayment(checkoutString, pinString);
+      console.log('[TraderContext] Confirm response:', data);
+      
+      if (data.already_paid || data.status === 'already_paid') {
+        setHasPaidToday(true);
+        setPaymentStatusVersion(prev => prev + 1);
+        await fetchDashboard();
+        await checkTodayPayment();
+        await checkMonthlyPaymentStatus();
+        return {
+          ...data,
+          success: true,
+          already_paid: true,
+          message: 'Payment already completed'
+        };
+      }
       
       if (data.success) {
         setHasPaidToday(true);
+        setPaymentStatusVersion(prev => prev + 1);
         setLastPaymentAmount(data.amount);
         setLastPaymentTime(new Date().toISOString());
+        
         await fetchDashboard();
+        await checkTodayPayment();
+        await checkMonthlyPaymentStatus();
+        await getPaymentHistory();
       }
       
       return data;
     } catch (error) {
-      console.error('Confirm payment error:', error);
+      console.error('[TraderContext] Confirm payment error:', error);
+      
+      const errorData = error?.response?.data || error?.data || {};
+      const errorMessage = errorData?.error || error?.message || '';
+      
+      if (errorMessage.toLowerCase().includes('already') || 
+          errorMessage.toLowerCase().includes('completed') ||
+          errorMessage.toLowerCase().includes('paid')) {
+        setHasPaidToday(true);
+        setPaymentStatusVersion(prev => prev + 1);
+        await fetchDashboard();
+        await checkTodayPayment();
+        await checkMonthlyPaymentStatus();
+        return {
+          success: true,
+          already_paid: true,
+          message: 'Payment already completed',
+          receipt_number: errorData?.receipt_number || null
+        };
+      }
+      
       throw error;
     } finally {
       setIsLoading(false);
     }
-  }, [fetchDashboard]);
+  }, [fetchDashboard, checkTodayPayment, checkMonthlyPaymentStatus, getPaymentHistory]);
 
+  // ============================================
+  // PAYMENT HISTORY
+  // ============================================
   const getPaymentHistory = useCallback(async () => {
     if (!isAuthenticated) return;
     try {
       const data = await paymentService.getPaymentHistory();
       if (data.success) {
         setPayments(data.payments || []);
+        
+        if (data.business_summary) {
+          setBusinesses(prev => {
+            const updated = [...prev];
+            data.business_summary.forEach(summary => {
+              const index = updated.findIndex(b => b.id === summary.id);
+              if (index >= 0) {
+                updated[index] = { ...updated[index], ...summary };
+              } else {
+                updated.push(summary);
+              }
+            });
+            return updated;
+          });
+        }
       }
     } catch (error) {
       console.error('Fetch payment history error:', error);
@@ -143,13 +356,28 @@ export const TraderProvider = ({ children }) => {
     }
   }, []);
 
-  // ========== PROFILE & ID CARD ==========
+  // ============================================
+  // PROFILE & ID CARD
+  // ============================================
   const getProfile = useCallback(async () => {
     if (!isAuthenticated) return null;
     try {
       const data = await traderService.getProfile();
       if (data.success) {
         setProfile(data.data);
+        
+        if (data.data && data.data.businesses) {
+          setBusinesses(data.data.businesses);
+          setHasMultipleBusinesses(data.data.has_multiple_businesses || false);
+          setTotalDailyLevy(data.data.total_daily_levy || 0);
+          setTotalMonthlyLevy(data.data.total_monthly_levy || 0);
+          
+          if (data.data.businesses.length > 0 && selectedBusinessIds.length === 0) {
+            const allIds = data.data.businesses.map(b => b.id);
+            setSelectedBusinessIds(allIds);
+          }
+        }
+        
         return data.data;
       }
       return null;
@@ -157,7 +385,7 @@ export const TraderProvider = ({ children }) => {
       console.error('Get profile error:', error);
       return null;
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, selectedBusinessIds.length]);
 
   const getIDCard = useCallback(async () => {
     if (!isAuthenticated) return null;
@@ -187,14 +415,15 @@ export const TraderProvider = ({ children }) => {
     }
   }, []);
 
-  // ========== NOTIFICATIONS ==========
+  // ============================================
+  // NOTIFICATIONS
+  // ============================================
   const getNotifications = useCallback(async () => {
     if (!isAuthenticated) return;
     try {
       const data = await traderService.getNotifications();
       if (data.success) {
         setNotifications(data.notifications || []);
-        // Count unread notifications
         const unread = (data.notifications || []).filter(n => !n.is_read).length;
         setUnreadCount(unread);
       }
@@ -211,7 +440,6 @@ export const TraderProvider = ({ children }) => {
           const updated = prev.map(notif =>
             notif.id === notificationId ? { ...notif, is_read: true } : notif
           );
-          // Update unread count
           const newUnreadCount = updated.filter(n => !n.is_read).length;
           setUnreadCount(newUnreadCount);
           return updated;
@@ -236,14 +464,11 @@ export const TraderProvider = ({ children }) => {
     }
   }, []);
 
-  // ADD THIS NEW FUNCTION
   const deleteReadNotifications = useCallback(async () => {
     try {
       const data = await traderService.deleteReadNotifications();
       if (data.success) {
-        // Remove only read notifications from state
         setNotifications(prev => prev.filter(notification => !notification.is_read));
-        // Unread count remains the same
         return data;
       }
       return null;
@@ -265,11 +490,13 @@ export const TraderProvider = ({ children }) => {
     }
   }, [isAuthenticated]);
 
-  // ========== APPEALS ==========
-  const getAppeals = useCallback(async () => {
+  // ============================================
+  // APPEALS
+  // ============================================
+  const getAppeals = useCallback(async (status = null, businessId = null) => {
     if (!isAuthenticated) return;
     try {
-      const data = await appealService.getList();
+      const data = await appealService.getList(status, businessId);
       if (data.success) {
         setAppeals(data.appeals || []);
       }
@@ -291,7 +518,22 @@ export const TraderProvider = ({ children }) => {
     }
   }, []);
 
-  // ========== NEWS ==========
+  const submitExcuse = useCallback(async (data) => {
+    setIsLoading(true);
+    try {
+      const result = await appealService.submitExcuse(data);
+      return result;
+    } catch (error) {
+      console.error('Submit excuse error:', error);
+      throw error;
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  // ============================================
+  // NEWS
+  // ============================================
   const getNews = useCallback(async () => {
     if (!isAuthenticated) return;
     try {
@@ -317,6 +559,38 @@ export const TraderProvider = ({ children }) => {
     }
   }, []);
 
+  // ============================================
+  // INITIALIZE
+  // ============================================
+  const initializeTraderData = useCallback(async () => {
+    if (!isAuthenticated) return;
+    
+    console.log('[TraderContext] Initializing trader data...');
+    
+    await Promise.all([
+      fetchDashboard(),
+      checkTodayPayment(),
+      checkMonthlyPaymentStatus(),
+      getPaymentHistory(),
+      getAppeals(),
+      getNotifications(),
+      fetchUnreadCount(),
+      getNews(),
+    ]);
+    
+    console.log('[TraderContext] Trader data initialized');
+  }, [
+    isAuthenticated,
+    fetchDashboard,
+    checkTodayPayment,
+    checkMonthlyPaymentStatus,
+    getPaymentHistory,
+    getAppeals,
+    getNotifications,
+    fetchUnreadCount,
+    getNews,
+  ]);
+
   return (
     <TraderContext.Provider
       value={{
@@ -330,17 +604,37 @@ export const TraderProvider = ({ children }) => {
         profile,
         idCard,
         isLoading,
+        
+        // ✅ PAYMENT STATUS - WITH VERSION
         hasPaidToday,
         lastPaymentAmount,
         lastPaymentTime,
+        todayPaymentStatus,
+        monthlyPaymentStatus,
+        paymentStatusVersion, // ✅ FORCE RE-RENDER
+        
+        // BUSINESS DATA
+        businesses,
+        selectedBusinessIds,
+        totalDailyLevy,
+        totalMonthlyLevy,
+        hasMultipleBusinesses,
+        businessPaymentSummary,
+        
+        // BUSINESS METHODS
+        fetchBusinesses,
+        getBusinessPaymentSummary,
+        selectBusinesses,
+        toggleBusinessSelection,
+        selectAllBusinesses,
+        clearBusinessSelection,
+        getSelectedBusinesses,
+        getSelectedTotalLevy,
         
         // Dashboard
         fetchDashboard,
         checkTodayPayment,
-        
-        // Declaration
-        submitDeclaration,
-        getCurrentDeclaration,
+        checkMonthlyPaymentStatus,
         
         // Payment
         initiatePayment,
@@ -357,16 +651,20 @@ export const TraderProvider = ({ children }) => {
         getNotifications,
         markNotificationRead,
         markAllNotificationsRead,
-        deleteReadNotifications, // ADD THIS
+        deleteReadNotifications,
         fetchUnreadCount,
         
         // Appeals
         getAppeals,
         submitAppeal,
+        submitExcuse,
         
         // News
         getNews,
         markNewsRead,
+        
+        // Initialize
+        initializeTraderData,
       }}
     >
       {children}

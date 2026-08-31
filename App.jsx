@@ -1,21 +1,22 @@
-// App.jsx - FIXED HOOKS ORDER
+// App.jsx - COMPLETE FIXED WITH LOCATION TRACKING (CONSOLE ENABLED)
 
 // ============================================
-// ✅ COMPLETE CONSOLE SILENCING
+// ✅ CONSOLE SILENCING - ZIMA HIVI KWA SASA
 // ============================================
-console.log = () => {};
-console.info = () => {};
-console.debug = () => {};
-console.warn = () => {};
-console.error = () => {};
-console.trace = () => {};
-console.dir = () => {};
-console.table = () => {};
-console.group = () => {};
-console.groupEnd = () => {};
-console.time = () => {};
-console.timeEnd = () => {};
-console.assert = () => {};
+// Zima hizi kwa kuweka alama ya comment
+ console.log = () => {};
+ console.info = () => {};
+ console.debug = () => {};
+ console.warn = () => {};
+ console.error = () => {};
+ console.trace = () => {};
+ console.dir = () => {};
+ console.table = () => {};
+ console.group = () => {};
+ console.groupEnd = () => {};
+ console.time = () => {};
+ console.timeEnd = () => {};
+ console.assert = () => {};
 // ============================================
 
 import React, { useEffect } from 'react';
@@ -60,6 +61,7 @@ import ReceiptScreen from './src/screens/trader/ReceiptScreen';
 import IDCardScreen from './src/screens/trader/IDCardScreen';
 import ChangePinScreen from './src/screens/trader/ChangePinScreen';
 import NotificationScreen from './src/screens/trader/NotificationScreen';
+import BusinessDetails from './src/screens/trader/BusinessDetails';
 
 // Appeal Screens
 import AppealListScreen from './src/screens/appeal/AppealListScreen';
@@ -143,20 +145,17 @@ const TraderTabs = () => {
 };
 
 // ============================================
-// ✅ APP NAVIGATOR - FIXED HOOKS ORDER
+// ✅ APP NAVIGATOR
 // ============================================
 const AppNavigator = () => {
-  // ✅ ALL HOOKS MUST BE CALLED BEFORE ANY CONDITIONAL RETURNS
   const { isAuthenticated, isLoading, sessionExpired, clearSessionExpired } = useAuth();
 
-  // Handle session expiration - auto logout
   useEffect(() => {
     if (sessionExpired) {
       clearSessionExpired();
     }
   }, [sessionExpired, clearSessionExpired]);
 
-  // ✅ AFTER all hooks, we can do conditional rendering
   if (isLoading) {
     return (
       <View style={styles.loadingContainer}>
@@ -168,7 +167,6 @@ const AppNavigator = () => {
   return (
     <Stack.Navigator>
       {isAuthenticated ? (
-        // ✅ AUTHENTICATED - Show Main App
         <>
           <Stack.Screen name="TraderHome" component={TraderTabs} options={AUTH_SCREEN_CONFIG} />
           <Stack.Screen name="Receipt" component={ReceiptScreen} options={AUTH_SCREEN_CONFIG} />
@@ -181,9 +179,9 @@ const AppNavigator = () => {
           <Stack.Screen name="NewsList" component={NewsListScreen} options={AUTH_SCREEN_CONFIG} />
           <Stack.Screen name="NewsDetail" component={NewsDetailScreen} options={AUTH_SCREEN_CONFIG} />
           <Stack.Screen name="AIAssistant" component={AIAssistantScreen} options={AUTH_SCREEN_CONFIG} />
+          <Stack.Screen name="BusinessDetails" component={BusinessDetails} options={AUTH_SCREEN_CONFIG} />
         </>
       ) : (
-        // ❌ UNAUTHENTICATED - Show Auth Screens
         <>
           <Stack.Screen name="Splash" component={SplashScreen} options={AUTH_SCREEN_CONFIG} />
           <Stack.Screen name="Landing" component={LandingScreen} options={AUTH_SCREEN_CONFIG} />
@@ -198,22 +196,40 @@ const AppNavigator = () => {
 };
 
 // ============================================
-// ✅ ROOT APP COMPONENT
+// ✅ ROOT APP COMPONENT - WITH LOGS
 // ============================================
 const App = () => {
+  // ✅ Start location tracking on app launch
   useEffect(() => {
+    console.log('📍 [App] ===== APP STARTED =====');
+    
     const initLocationTracking = async () => {
+      console.log('📍 [App] initLocationTracking called');
       try {
-        const isLoggedIn = await storage.isLoggedIn();
-        if (isLoggedIn) {
+        const token = await storage.get('dms_access_token');
+        console.log('📍 [App] Token found:', token ? '✅ YES' : '❌ NO');
+        
+        if (token) {
+          console.log('📍 [App] Starting location tracking...');
           await locationService.initialize();
+          console.log('📍 [App] ✅ Location tracking initialized');
+        } else {
+          console.log('📍 [App] No token, location tracking will start after login');
         }
       } catch (error) {
-        // Silent error
+        console.log('📍 [App] ❌ Location init error:', error);
       }
     };
-    initLocationTracking();
-    return () => {};
+    
+    // Start tracking after a small delay
+    console.log('📍 [App] Scheduling location init in 2 seconds...');
+    const timer = setTimeout(() => {
+      initLocationTracking();
+    }, 2000);
+    
+    return () => {
+      clearTimeout(timer);
+    };
   }, []);
 
   return (

@@ -1,4 +1,4 @@
-// src/screens/trader/ProfileScreen.jsx - CLEAN VERSION WITH ESLINT FIXES
+// src/screens/trader/ProfileScreen.jsx - REMOVED TOTAL DAYS PAID & EXCUSED
 
 import React, { useState, useEffect, useCallback } from 'react';
 import {
@@ -16,13 +16,38 @@ import { styles } from './ProfileScreen.style';
 import Header from '../../components/common/Header';
 import AboutModal from '../../components/common/AboutModal';
 import { useAuth } from '../../hooks/useAuth';
+import { useTrader } from '../../hooks/useTrader';
 import { useLanguage } from '../../hooks/useLanguage';
 import { colors } from '../../config/colors';
 import { traderService } from '../../services/trader';
 
+// ============================================
+// CATEGORY COLORS
+// ============================================
+const CATEGORY_COLORS = {
+  'A': '#10B981',
+  'B': '#F59E0B',
+  'C': '#EF4444',
+};
+
+const getCategoryColor = (cat) => {
+  return CATEGORY_COLORS[cat] || colors.primary || '#1A5F7A';
+};
+
+// ============================================
+// MAIN COMPONENT
+// ============================================
 const ProfileScreen = ({ navigation }) => {
   const { user, logout, updateUser } = useAuth();
   const { language, toggleLanguage, t } = useLanguage();
+  
+  // ============================================
+  // BUSINESS DATA FROM TRADER CONTEXT
+  // ============================================
+  const { 
+    businesses, 
+    fetchBusinesses,
+  } = useTrader();
   
   const [profile, setProfile] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -31,64 +56,92 @@ const ProfileScreen = ({ navigation }) => {
   const [editData, setEditData] = useState({});
   const [isSaving, setIsSaving] = useState(false);
 
+  // ============================================
   // LOAD PROFILE FROM API
+  // ============================================
   const loadProfile = useCallback(async () => {
     setIsLoading(true);
     try {
       const response = await traderService.getProfile();
-      // console.log('Profile API Response:', response); // Removed for production
+      console.log('[ProfileScreen] Response:', response);
+      
+      let profileData = {};
       
       if (response && response.success) {
-        setProfile(response.data || response.trader || response);
+        // Extract trader data correctly
+        profileData = response.data || response.trader || response;
       } else {
-        setProfile({
+        // Fallback data from user
+        profileData = {
           full_name: user?.full_name || 'Trader',
           phone_number: user?.phone_number || '0712345678',
           email: user?.email || 'trader@example.com',
           trader_id: user?.trader_id || 'DML-12345-26',
           category: user?.category || 'A',
-          business_type: user?.business_type || 'Machiga (Mobile Vendor)',
-          physical_setup: user?.physical_setup || 'Makeshift/Street',
+          business_type: user?.business_type || 'other',
+          business_type_display: user?.business_type_display || 'Other Small Business',
+          physical_setup: user?.physical_setup || 'makeshift',
+          physical_setup_display: user?.physical_setup_display || 'Makeshift / Street Side',
           location: user?.location || 'Stone Town Market Zone A',
           estimated_sales: user?.estimated_sales || 150000,
           registration_date: user?.registration_date || '2026-01-15',
           status: user?.status || 'active',
           assigned_zone: user?.assigned_zone || 'Zone A',
           payment_mode: user?.payment_mode || 'daily',
-        });
+          fixed_daily_levy: user?.fixed_daily_levy || 500,
+          fixed_monthly_levy: user?.fixed_monthly_levy || 15000,
+          receive_reminders: user?.receive_reminders !== undefined ? user.receive_reminders : true,
+        };
       }
+      
+      setProfile(profileData);
+      
+      // Fetch businesses
+      try {
+        await fetchBusinesses();
+      } catch (businessError) {
+        console.log('[ProfileScreen] Business fetch error:', businessError);
+      }
+      
     } catch (error) {
-      // console.error('Load profile error:', error); // Removed for production
+      console.error('[ProfileScreen] Load profile error:', error);
+      // Set fallback profile data
       setProfile({
         full_name: user?.full_name || 'Trader',
         phone_number: user?.phone_number || '0712345678',
         email: user?.email || 'trader@example.com',
         trader_id: user?.trader_id || 'DML-12345-26',
         category: user?.category || 'A',
-        business_type: 'Machiga (Mobile Vendor)',
-        physical_setup: 'Makeshift/Street',
+        business_type: 'other',
+        business_type_display: 'Other Small Business',
+        physical_setup: 'makeshift',
+        physical_setup_display: 'Makeshift / Street Side',
         location: 'Stone Town Market Zone A',
         estimated_sales: 150000,
         registration_date: '2026-01-15',
         status: 'active',
         assigned_zone: 'Zone A',
         payment_mode: 'daily',
+        fixed_daily_levy: 500,
+        fixed_monthly_levy: 15000,
+        receive_reminders: true,
       });
     } finally {
       setIsLoading(false);
     }
-  }, [user]);
+  }, [user, fetchBusinesses]);
 
   useEffect(() => {
     loadProfile();
   }, [loadProfile]);
 
+  // ============================================
   // UPDATE PROFILE API
+  // ============================================
   const handleUpdateProfile = async () => {
     setIsSaving(true);
     try {
       const response = await traderService.updateProfile(editData);
-      // console.log('Update Profile Response:', response); // Removed for production
       
       if (response && response.success) {
         setProfile(prev => ({ ...prev, ...editData }));
@@ -107,7 +160,6 @@ const ProfileScreen = ({ navigation }) => {
         );
       }
     } catch (error) {
-      // console.error('Update profile error:', error); // Removed for production
       Alert.alert(
         t('error') || 'Error',
         error?.message || t('update_failed') || 'Failed to update profile'
@@ -135,7 +187,53 @@ const ProfileScreen = ({ navigation }) => {
     );
   };
 
+  // ============================================
+  // GET ALL BUSINESS TYPES - Multiple Businesses
+  // ============================================
+  const getBusinessTypesDisplay = () => {
+    if (!businesses || businesses.length === 0) {
+      return profile?.business_type_display || profile?.business_type || 'N/A';
+    }
+    
+    if (businesses.length === 1) {
+      // Single business - show its type display
+      const business = businesses[0];
+      return business?.business_type_display || business?.business_type || profile?.business_type_display || 'N/A';
+    }
+    
+    // Multiple businesses - show all business type displays
+    const types = businesses
+      .filter(b => b.status === 'active')
+      .map(b => b?.business_type_display || b?.business_type || '')
+      .filter(Boolean);
+    
+    if (types.length === 0) {
+      return profile?.business_type_display || 'N/A';
+    }
+    
+    // Join with comma and add "and" before last
+    if (types.length === 1) return types[0];
+    if (types.length === 2) return `${types[0]} and ${types[1]}`;
+    
+    const last = types.pop();
+    return `${types.join(', ')}, and ${last}`;
+  };
+
+  // ============================================
+  // GET CATEGORY LABEL
+  // ============================================
+  const getCategoryLabel = (cat) => {
+    const labels = {
+      'A': 'Very Small Traders (500 TZS/day)',
+      'B': 'Small Traders (1000 TZS/day)',
+      'C': 'Medium Small Traders (2000 TZS/day)'
+    };
+    return labels[cat] || cat || 'N/A';
+  };
+
+  // ============================================
   // SETTINGS MENU
+  // ============================================
   const settingsItems = [
     {
       id: 'change_pin',
@@ -169,7 +267,9 @@ const ProfileScreen = ({ navigation }) => {
     }
   };
 
+  // ============================================
   // EDIT MODE
+  // ============================================
   const startEditing = () => {
     setEditData({
       full_name: profile?.full_name || '',
@@ -188,7 +288,9 @@ const ProfileScreen = ({ navigation }) => {
     setEditData({});
   };
 
+  // ============================================
   // FORMAT FUNCTIONS
+  // ============================================
   const formatDate = (dateString) => {
     if (!dateString) return 'N/A';
     try {
@@ -209,11 +311,30 @@ const ProfileScreen = ({ navigation }) => {
   };
 
   const getStatusColor = (status) => {
-    return status === 'active' ? '#28a745' : '#dc3545';
+    if (status === 'active') return '#28a745';
+    if (status === 'suspended') return '#F59E0B';
+    return '#dc3545';
   };
 
   const getStatusText = (status) => {
-    return status === 'active' ? 'Active' : 'Inactive';
+    if (status === 'active') return 'Active';
+    if (status === 'suspended') return 'Suspended';
+    return 'Inactive';
+  };
+
+  // ============================================
+  // GET PHYSICAL SETUP DISPLAY
+  // ============================================
+  const getPhysicalSetupDisplay = () => {
+    const setupMap = {
+      'makeshift': 'Makeshift / Street Side',
+      'market_stall': 'Market Stall (Shared)',
+      'permanent': 'Permanent Small Shop',
+      'home_based': 'Home Based Business',
+      'mobile': 'Mobile / Moving Vendor',
+      'tent': 'Tent / Canopy (Open Air)'
+    };
+    return setupMap[profile?.physical_setup] || profile?.physical_setup_display || profile?.physical_setup || 'N/A';
   };
 
   // ============================================
@@ -360,6 +481,9 @@ const ProfileScreen = ({ navigation }) => {
   }
 
   const p = profile || {};
+  const businessTypesDisplay = getBusinessTypesDisplay();
+  const hasMultiple = businesses && businesses.length > 1;
+  const activeBusinesses = businesses?.filter(b => b.status === 'active') || [];
 
   return (
     <View style={styles.container}>
@@ -370,7 +494,7 @@ const ProfileScreen = ({ navigation }) => {
         contentContainerStyle={styles.scrollContent}
       >
         {/* ============================================
-            SIMPLE BANNER - CLEAN BACKGROUND
+            BANNER
             ============================================ */}
         <View style={styles.bannerContainer}>
           <View style={styles.bannerIcon}>
@@ -388,7 +512,7 @@ const ProfileScreen = ({ navigation }) => {
         </View>
 
         {/* ============================================
-            PROFILE HEADER - NO CARD BACKGROUND
+            PROFILE HEADER
             ============================================ */}
         <View style={styles.profileHeader}>
           <View style={styles.avatarContainer}>
@@ -400,7 +524,9 @@ const ProfileScreen = ({ navigation }) => {
           <View style={styles.userStats}>
             <View style={styles.statItem}>
               <Text style={styles.statLabel}>{t('category') || 'Category'}</Text>
-              <Text style={styles.statValue}>{p.category || 'N/A'}</Text>
+              <View style={[styles.categoryBadge, { backgroundColor: getCategoryColor(p.category) }]}>
+                <Text style={styles.categoryBadgeText}>{p.category || 'A'}</Text>
+              </View>
             </View>
             <View style={styles.statDivider} />
             <View style={styles.statItem}>
@@ -420,7 +546,7 @@ const ProfileScreen = ({ navigation }) => {
         </View>
 
         {/* ============================================
-            ALL DETAILS - NO CARD, JUST CONTENT
+            DETAILS SECTION - WITH MULTIPLE BUSINESS TYPES
             ============================================ */}
         <View style={styles.detailsSection}>
           <Text style={styles.detailsTitle}>
@@ -428,14 +554,21 @@ const ProfileScreen = ({ navigation }) => {
             {t('trader_details') || 'Trader Details'}
           </Text>
 
-          {/* Business Type */}
+          {/* Business Type - Shows ALL business types if multiple */}
           <View style={styles.detailRow}>
             <View style={styles.detailIcon}>
               <Icon name="store" size={18} color={colors.primary || '#1A5F7A'} />
             </View>
             <View style={styles.detailInfo}>
-              <Text style={styles.detailLabel}>{t('business_type') || 'Business Type'}</Text>
-              <Text style={styles.detailValue}>{p.business_type || 'N/A'}</Text>
+              <Text style={styles.detailLabel}>
+                {hasMultiple ? (t('business_types') || 'Business Types') : (t('business_type') || 'Business Type')}
+              </Text>
+              <Text style={styles.detailValue}>{businessTypesDisplay}</Text>
+              {hasMultiple && (
+                <Text style={styles.detailSubText}>
+                  {activeBusinesses.length} active businesses
+                </Text>
+              )}
             </View>
           </View>
 
@@ -446,7 +579,7 @@ const ProfileScreen = ({ navigation }) => {
             </View>
             <View style={styles.detailInfo}>
               <Text style={styles.detailLabel}>{t('physical_setup') || 'Physical Setup'}</Text>
-              <Text style={styles.detailValue}>{p.physical_setup || 'N/A'}</Text>
+              <Text style={styles.detailValue}>{getPhysicalSetupDisplay()}</Text>
             </View>
           </View>
 
@@ -494,10 +627,33 @@ const ProfileScreen = ({ navigation }) => {
             </View>
           </View>
 
-          {/* Estimated Sales */}
+          {/* Daily Levy - From backend */}
           <View style={styles.detailRow}>
             <View style={styles.detailIcon}>
               <Icon name="cash" size={18} color={colors.primary || '#1A5F7A'} />
+            </View>
+            <View style={styles.detailInfo}>
+              <Text style={styles.detailLabel}>{t('daily_levy') || 'Daily Levy'}</Text>
+              <Text style={styles.detailValue}>{formatCurrency(p.fixed_daily_levy)} TZS</Text>
+              <Text style={styles.detailSubText}>{getCategoryLabel(p.category)}</Text>
+            </View>
+          </View>
+
+          {/* Monthly Levy - From backend */}
+          <View style={styles.detailRow}>
+            <View style={styles.detailIcon}>
+              <Icon name="calendar-month" size={18} color={colors.primary || '#1A5F7A'} />
+            </View>
+            <View style={styles.detailInfo}>
+              <Text style={styles.detailLabel}>{t('monthly_levy') || 'Monthly Levy'}</Text>
+              <Text style={styles.detailValue}>{formatCurrency(p.fixed_monthly_levy)} TZS</Text>
+            </View>
+          </View>
+
+          {/* Estimated Sales */}
+          <View style={styles.detailRow}>
+            <View style={styles.detailIcon}>
+              <Icon name="chart-bar" size={18} color={colors.primary || '#1A5F7A'} />
             </View>
             <View style={styles.detailInfo}>
               <Text style={styles.detailLabel}>{t('estimated_sales') || 'Estimated Monthly Sales'}</Text>
@@ -513,6 +669,19 @@ const ProfileScreen = ({ navigation }) => {
             <View style={styles.detailInfo}>
               <Text style={styles.detailLabel}>{t('registration_date') || 'Registration Date'}</Text>
               <Text style={styles.detailValue}>{formatDate(p.registration_date)}</Text>
+            </View>
+          </View>
+
+          {/* Receive Reminders */}
+          <View style={styles.detailRow}>
+            <View style={styles.detailIcon}>
+              <Icon name="bell" size={18} color={colors.primary || '#1A5F7A'} />
+            </View>
+            <View style={styles.detailInfo}>
+              <Text style={styles.detailLabel}>{t('receive_reminders') || 'Receive Reminders'}</Text>
+              <Text style={styles.detailValue}>
+                {p.receive_reminders !== undefined ? (p.receive_reminders ? '✅ Yes' : '❌ No') : 'Yes'}
+              </Text>
             </View>
           </View>
         </View>

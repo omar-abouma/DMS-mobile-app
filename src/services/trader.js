@@ -1,4 +1,4 @@
-// src/services/trader.js - COMPLETE UPDATED FILE
+// src/services/trader.js - UPDATED WITH BUSINESS SUPPORT
 
 import { get, put, post, del } from './fetchClient';
 
@@ -47,7 +47,39 @@ export const traderService = {
   },
   
   // ============================================
-  // TRADER NOTIFICATIONS (NEW - Using NotificationLog)
+  // BUSINESS (READ ONLY)
+  // ============================================
+  
+  // Get all businesses for logged-in trader
+  getBusinesses: async (status = null) => {
+    let url = '/trader/businesses/';
+    if (status) url += `?status=${status}`;
+    return await get(url);
+  },
+  
+  // Get a specific business by ID
+  getBusiness: async (businessId) => {
+    return await get(`/trader/businesses/${businessId}/`);
+  },
+  
+  // Get payment summary for selected businesses
+  getBusinessPaymentSummary: async (businessIds = null, date = null) => {
+    let url = '/trader/businesses/payment-summary/';
+    const params = [];
+    if (businessIds && businessIds.length > 0) {
+      params.push(`business_ids=${businessIds.join(',')}`);
+    }
+    if (date) {
+      params.push(`date=${date}`);
+    }
+    if (params.length > 0) {
+      url += `?${params.join('&')}`;
+    }
+    return await get(url);
+  },
+  
+  // ============================================
+  // TRADER NOTIFICATIONS
   // ============================================
   
   // Get all notifications with pagination
@@ -84,7 +116,7 @@ export const traderService = {
   },
   
   // ============================================
-  // LOCATION TRACKING (NEW)
+  // LOCATION TRACKING
   // ============================================
   
   // Update trader location (real-time)

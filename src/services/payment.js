@@ -1,67 +1,75 @@
-// src/services/payment.js - COMPLETE UPDATED FILE
+// src/services/payment.js - FIXED
 
 import { get, post, getBlob } from './fetchClient';
 
 export const paymentService = {
   // ============================================
-  // DECLARATION (Fixed Levy - No submit)
+  // PAYMENT - WITH BUSINESS SELECTION
   // ============================================
   
-  // Get current month declaration status (handles fixed levy)
-  getCurrentDeclaration: async () => {
-    return await get('/declaration/current/');
-  },
-  
-  // Get declaration history (includes fixed levy)
-  getDeclarationHistory: async () => {
-    return await get('/declaration/history/');
-  },
-  
-  // ============================================
-  // PAYMENT
-  // ============================================
-  
-  // Initiate payment via Levypesa
-  initiatePayment: async (amount, phoneNumber) => {
-    return await post('/payment/initiate/', {
+  initiatePayment: async (amount, phoneNumber, businessIds = null) => {
+    const payload = {
       amount,
       phone_number: phoneNumber,
-    });
+    };
+    
+    if (businessIds && businessIds.length > 0) {
+      payload.business_ids = businessIds;
+    }
+    
+    return await post('/payment/initiate/', payload);
   },
   
-  // Confirm payment with PIN
+  // ✅ FIXED: Confirm payment with PIN - Ensure PIN and checkout_id are strings
   confirmPayment: async (checkoutId, pin) => {
-    return await post('/payment/confirm/', {
-      checkout_id: checkoutId,
-      pin,
-    });
+    // ✅ Convert to string and trim
+    const checkoutString = String(checkoutId || '').trim();
+    const pinString = String(pin || '').trim();
+    
+    console.log('[paymentService] ===== CONFIRM PAYMENT =====');
+    console.log('[paymentService] checkoutId received:', checkoutId);
+    console.log('[paymentService] checkoutId type:', typeof checkoutId);
+    console.log('[paymentService] checkoutString:', checkoutString);
+    console.log('[paymentService] checkoutString type:', typeof checkoutString);
+    console.log('[paymentService] pinString:', pinString);
+    console.log('[paymentService] pinString type:', typeof pinString);
+    
+    // ✅ Validate checkout_id
+    if (!checkoutString) {
+      console.error('[paymentService] ❌ checkout_id is empty!');
+      throw new Error('Checkout ID is required');
+    }
+    
+    const payload = {
+      checkout_id: checkoutString,  // ✅ Always string
+      pin: pinString,               // ✅ Always string
+    };
+    
+    console.log('[paymentService] Payload:', JSON.stringify(payload, null, 2));
+    
+    return await post('/payment/confirm/', payload);
   },
   
-  // Check payment status (for polling)
   checkPaymentStatus: async (checkoutId) => {
     return await get(`/payment/status/${checkoutId}/`);
   },
   
-  // Get payment history
   getPaymentHistory: async () => {
     return await get('/payment/history/');
   },
   
-  // Check if trader has paid today
   checkTodayPaymentStatus: async () => {
     return await get('/payment/today-status/');
   },
   
-  // ============================================
-  // RECEIPT
-  // ============================================
+  getMonthlyPaymentStatus: async () => {
+    return await get('/payment/monthly-status/');
+  },
   
-  // Get receipt by number (returns data + HTML)
   getReceipt: async (receiptNumber) => {
     return await get(`/receipt/${receiptNumber}/`);
   },
   
-  // Download receipt PDF (returns blob for file download)
   downloadReceiptPDF: async (receiptNumber) => {
     console.log(`[paymentService] Downloading PDF for receipt: ${receiptNumber}`);
     try {

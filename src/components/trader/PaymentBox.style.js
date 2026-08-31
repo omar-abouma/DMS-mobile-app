@@ -1,3 +1,5 @@
+// src/components/trader/PaymentBox.style.js - COMPLETE WITH PARTIAL PAYMENT STYLES
+
 import { StyleSheet } from 'react-native';
 
 export const styles = StyleSheet.create({
@@ -48,10 +50,13 @@ export const styles = StyleSheet.create({
     color: '#1A5F7A',
     textAlign: 'center',
   },
-  // Paid state styles
+
+  // ============================================
+  // ✅ FULLY PAID STATE
+  // ============================================
   paidContainer: {
     backgroundColor: '#E8F5E9',
-    borderWidth: 1,
+    borderWidth: 2,
     borderColor: '#4CAF50',
   },
   paidContent: {
@@ -75,5 +80,62 @@ export const styles = StyleSheet.create({
     fontFamily: 'Inter-SemiBold',
     fontSize: 16,
     color: '#1A5F7A',
+  },
+
+  // ============================================
+  // ✅ PARTIALLY PAID STATE (NEW)
+  // ============================================
+  partialContainer: {
+    backgroundColor: '#FFF8E1',
+    borderWidth: 2,
+    borderColor: '#FFC107',
+    borderRadius: 16,
+    marginHorizontal: 16,
+    marginVertical: 12,
+    overflow: 'hidden',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  partialBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFC107',
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    borderRadius: 20,
+    marginBottom: 8,
+    alignSelf: 'center',
+  },
+  partialBadgeText: {
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 12,
+    color: '#1A5F7A',
+    marginLeft: 6,
+  },
+  partialTitle: {
+    fontFamily: 'Inter-Bold',
+    fontSize: 18,
+    color: '#D32F2F',
+    textAlign: 'center',
+    marginBottom: 4,
+  },
+  partialMessage: {
+    fontFamily: 'Inter-Regular',
+    fontSize: 13,
+    color: '#6B7280',
+    textAlign: 'center',
+    marginBottom: 16,
+  },
+  partialButton: {
+    backgroundColor: '#FFC107',
+  },
+  partialButtonText: {
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 14,
+    color: '#1A5F7A',
+    textAlign: 'center',
   },
 });

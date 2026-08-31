@@ -1,25 +1,29 @@
-// src/services/appeal.js - FIXED
+// src/services/appeal.js - UPDATED WITH BUSINESS SUPPORT
 
 import { get, post } from './fetchClient';
 
 export const appealService = {
-  getList: async (status = null) => {
+  // Get all appeals
+  getList: async (status = null, businessId = null) => {
     let url = '/appeal/list/';
-    if (status) url += `?status=${status}`;
+    const params = [];
+    if (status) params.push(`status=${status}`);
+    if (businessId) params.push(`business_id=${businessId}`);
+    if (params.length > 0) url += `?${params.join('&')}`;
     return await get(url);
   },
 
+  // Get appeal details
   getDetail: async (appealId) => {
     return await get(`/appeal/${appealId}/`);
   },
 
-  // ✅ FIXED - Remove headers object entirely
+  // Submit an appeal
   submit: async (formData) => {
-    // IMPORTANT: Pass NO headers - let fetchClient handle everything
     return await post('/appeal/submit/', formData);
   },
 
-  // ✅ FIXED - Remove headers object entirely
+  // Upload evidence
   uploadEvidence: async (appealId, evidence) => {
     const formData = new FormData();
     formData.append('evidence', {
@@ -30,14 +34,25 @@ export const appealService = {
     return await post(`/appeal/${appealId}/evidence/`, formData);
   },
 
+  // Cancel appeal
   cancel: async (appealId) => {
     return await post(`/appeal/${appealId}/cancel/`);
   },
 
+  // ============================================
+  // EXCUSE REQUEST - WITH BUSINESS SUPPORT
+  // ============================================
+  
+  // Submit an excuse request for a specific business
   submitExcuse: async (data) => {
     const formData = new FormData();
     formData.append('appeal_type', 'excuse_request');
     formData.append('written_reason', data.reason);
+
+    // NEW: Add business_id
+    if (data.businessId) {
+      formData.append('business_id', data.businessId);
+    }
 
     if (data.evidence) {
       formData.append('evidence', {

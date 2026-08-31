@@ -1,3 +1,5 @@
+// src/screens/trader/DashboardScreen.jsx - COMPLETE WITH PARTIAL PAYMENT SUPPORT
+
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
@@ -6,6 +8,7 @@ import {
   RefreshControl,
   Alert,
 } from 'react-native';
+import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import { styles } from './DashboardScreen.style';
 import Header from '../../components/common/Header';
 import PaymentBox from '../../components/trader/PaymentBox';
@@ -26,20 +29,48 @@ const DashboardScreen = ({ navigation }) => {
     isLoading,
     hasPaidToday,
     checkTodayPayment,
+    businesses,
+    hasMultipleBusinesses,
+    totalDailyLevy,
+    selectedBusinessIds,
+    fetchBusinesses,
+    todayPaymentStatus,
+    paymentStatusVersion, // ✅ FORCE RE-RENDER
   } = useTrader();
   const { t } = useLanguage();
   const [refreshing, setRefreshing] = useState(false);
 
+  // ✅ Track payment status changes
+  useEffect(() => {
+    console.log('[Dashboard] Payment status version changed:', paymentStatusVersion);
+    console.log('[Dashboard] hasPaidToday:', hasPaidToday);
+    console.log('[Dashboard] todayPaymentStatus:', todayPaymentStatus);
+  }, [paymentStatusVersion, hasPaidToday, todayPaymentStatus]);
+
+  // ✅ Calculate payment status from todayPaymentStatus
+  const isFullyPaid = todayPaymentStatus?.has_paid === true;
+  const totalDueToday = todayPaymentStatus?.total_due_today || 0;
+  const totalDailyLevyAll = todayPaymentStatus?.total_daily_levy || totalDailyLevy || 0;
+  const isPartiallyPaid = !isFullyPaid && (todayPaymentStatus?.businesses_paid || 0) > 0;
+  
+  const paidCount = todayPaymentStatus?.businesses_paid || 0;
+  const businessCount = businesses?.length || 0;
+  const excusedCount = todayPaymentStatus?.businesses_excused || 0;
+  const unpaidCount = todayPaymentStatus?.businesses_unpaid || (businessCount - paidCount - excusedCount);
+
   const loadDashboard = useCallback(async () => {
+    console.log('[Dashboard] Loading dashboard...');
     await fetchDashboard();
-    await checkTodayPayment();
-  }, [fetchDashboard, checkTodayPayment]);
+    const status = await checkTodayPayment();
+    console.log('[Dashboard] After checkTodayPayment:', status);
+    await fetchBusinesses();
+  }, [fetchDashboard, checkTodayPayment, fetchBusinesses]);
 
   useEffect(() => {
     loadDashboard();
     
-    // Refresh when screen comes into focus (after payment)
     const unsubscribe = navigation.addListener('focus', () => {
+      console.log('[Dashboard] Screen focused, reloading...');
       loadDashboard();
     });
     
@@ -53,8 +84,8 @@ const DashboardScreen = ({ navigation }) => {
   }, [loadDashboard]);
 
   const handlePay = () => {
-    // If already paid today, show message
-    if (hasPaidToday) {
+    // ✅ Check if fully paid
+    if (isFullyPaid) {
       Alert.alert(
         t('already_paid') || 'Already Paid',
         t('already_paid_message') || 'You have already paid your levy for today. Thank you!',
@@ -63,11 +94,38 @@ const DashboardScreen = ({ navigation }) => {
       return;
     }
     
-    const recommendedAmount = dashboardData?.today_levy || 500;
+    if (!businesses || businesses.length === 0) {
+      Alert.alert(
+        'No Businesses',
+        'You don\'t have any active businesses. Please contact authority.',
+        [{ text: 'OK' }]
+      );
+      return;
+    }
+    
+    // ✅ Calculate amount and selected businesses
+    let amountToPay = totalDailyLevyAll;
+    let selectedBusinessIdsToPass = selectedBusinessIds;
+    
+    // If partially paid, only show remaining amount and unpaid businesses
+    if (isPartiallyPaid) {
+      amountToPay = totalDueToday;
+      const unpaidBusinesses = todayPaymentStatus?.businesses?.filter(
+        b => !b.has_paid && !b.has_excuse
+      ) || [];
+      selectedBusinessIdsToPass = unpaidBusinesses.map(b => b.id);
+    }
+    
     navigation.navigate('Pay', { 
-      recommendedAmount, 
+      recommendedAmount: amountToPay,
       mode: 'daily',
-      phoneNumber: user?.phone_number 
+      phoneNumber: user?.phone_number,
+      businesses: businesses,
+      hasMultipleBusinesses: hasMultipleBusinesses,
+      selectedBusinessIds: selectedBusinessIdsToPass,
+      todayPaymentStatus: todayPaymentStatus,
+      isPartiallyPaid: isPartiallyPaid,
+      totalDueToday: totalDueToday,
     });
   };
 
@@ -91,15 +149,20 @@ const DashboardScreen = ({ navigation }) => {
     navigation.navigate('AIAssistant');
   };
 
-  if (isLoading && !dashboardData) {
-    return <LoadingSpinner fullPage text={t('loading')} />;
-  }
+  const handleViewBusinesses = () => {
+    navigation.navigate('BusinessDetails');
+  };
 
   const traderName = user?.full_name?.split(' ')[0] || t('trader');
   const traderId = dashboardData?.trader?.id || user?.trader_id || 'DML-12345-26';
   const category = dashboardData?.trader?.category || 'A';
-  const todayLevy = dashboardData?.today_levy || 500;
+  const todayLevy = totalDailyLevyAll || dashboardData?.today_levy || 500;
   const categoryPercent = dashboardData?.trader?.category_percent || 1;
+  const hasMultiple = hasMultipleBusinesses || businessCount > 1;
+
+  if (isLoading && !dashboardData) {
+    return <LoadingSpinner fullPage text={t('loading')} />;
+  }
 
   return (
     <View style={styles.container}>
@@ -118,15 +181,39 @@ const DashboardScreen = ({ navigation }) => {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[colors.primary]} />
         }
       >
-        {/* Greeting Card */}
+        {/* Greeting Card - Business Badge on RIGHT SIDE */}
         <View style={styles.greetingCard}>
-          <View>
-            <Text style={styles.greetingText}>
-              {t('hello')}, {traderName}! 👋
-            </Text>
-            <Text style={styles.traderIdText}>
-              {t('trader_id')}: {traderId}
-            </Text>
+          <View style={styles.greetingRow}>
+            <View>
+              <Text style={styles.greetingText}>
+                {t('hello')}, {traderName}! 👋
+              </Text>
+              <Text style={styles.traderIdText}>
+                {t('trader_id')}: {traderId}
+              </Text>
+            </View>
+            {/* Business Badge with status color */}
+            {businessCount > 0 && (
+              <View style={[
+                styles.businessBadge,
+                isFullyPaid && styles.businessBadgePaid,
+                isPartiallyPaid && styles.businessBadgePartial,
+                !isFullyPaid && !isPartiallyPaid && styles.businessBadgeUnpaid,
+              ]}>
+                <Icon 
+                  name={
+                    isFullyPaid ? "check-circle" : 
+                    isPartiallyPaid ? "clock" : 
+                    "store"
+                  } 
+                  size={14} 
+                  color="#FFFFFF" 
+                />
+                <Text style={styles.businessBadgeText}>
+                  {businessCount}
+                </Text>
+              </View>
+            )}
           </View>
         </View>
 
@@ -135,15 +222,27 @@ const DashboardScreen = ({ navigation }) => {
           category={category}
           todayLevy={todayLevy}
           categoryPercent={categoryPercent}
+          businessCount={businessCount}
+          hasMultipleBusinesses={hasMultiple}
+          businesses={businesses}
+          paidCount={paidCount}
+          excusedCount={excusedCount}
+          unpaidCount={unpaidCount}
+          isFullyPaid={isFullyPaid}
+          isPartiallyPaid={isPartiallyPaid}
+          totalDueToday={totalDueToday}
         />
 
-        {/* Payment Box - With margin top only */}
+        {/* Payment Box */}
         <View style={styles.paymentBoxContainer}>
           <PaymentBox 
-            amount={todayLevy}
+            amount={isPartiallyPaid ? totalDueToday : todayLevy}
             onPress={handlePay}
             isLoading={false}
-            isPaid={hasPaidToday}
+            isPaid={isFullyPaid}
+            isPartial={isPartiallyPaid}
+            partialMessage={isPartiallyPaid ? `${paidCount} of ${businessCount} businesses paid` : ''}
+            showBusinessBadge={false}
           />
         </View>
 
@@ -171,13 +270,19 @@ const DashboardScreen = ({ navigation }) => {
               onPress={handleIDCard}
               color={colors.success}
             />
+            <QuickActionButton
+              icon="store-outline"
+              label={t('businesses') || 'Businesses'}
+              onPress={handleViewBusinesses}
+              color={colors.info || '#3B82F6'}
+              badge={businessCount > 0 ? businessCount : null}
+            />
           </View>
         </View>
 
         {/* AI Assistant Card */}
         <AIAssistantCard onPress={handleAIChat} />
 
-        {/* Bottom Spacer */}
         <View style={styles.bottomSpacer} />
       </ScrollView>
     </View>

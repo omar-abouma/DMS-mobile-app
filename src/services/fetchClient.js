@@ -1,4 +1,4 @@
-// src/services/fetchClient.js
+// src/services/fetchClient.js - UPDATED WITH LOGGING
 
 import { API_BASE_URL, STORAGE_KEYS } from '../config/constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -67,20 +67,17 @@ const handleResponse = async (response) => {
       }
     }
   } catch (e) {
-    // If we can't parse the response, use an empty object
     data = {};
   }
   
   if (!response.ok) {
-    // Create a proper error object
     const errorMessage = data.error || data.message || `Request failed with status ${response.status}`;
     const error = new Error(errorMessage);
     error.status = response.status;
     error.data = data;
     error.errors = data.errors;
-    error.response = data; // Alias for compatibility
+    error.response = data;
     
-    // Log for debugging
     console.error('API Error:', {
       status: response.status,
       url: response.url,
@@ -95,7 +92,7 @@ const handleResponse = async (response) => {
 };
 
 // ============================================
-// GET - UPDATED with skipAuth and error handling
+// GET
 // ============================================
 export const get = async (url, options = {}) => {
   try {
@@ -110,7 +107,6 @@ export const get = async (url, options = {}) => {
     
     return await handleResponse(response);
   } catch (error) {
-    // Handle network errors
     if (error.message === 'Failed to fetch' || 
         error.message === 'Network request failed' ||
         error.name === 'TypeError' ||
@@ -200,7 +196,6 @@ export const getBlob = async (url, options = {}) => {
     
     return blob;
   } catch (error) {
-    // Handle network errors
     if (error.message === 'Failed to fetch' || 
         error.message === 'Network request failed' ||
         error.name === 'TypeError' ||
@@ -217,7 +212,7 @@ export const getBlob = async (url, options = {}) => {
 };
 
 // ============================================
-// POST - UPDATED with proper error handling
+// ✅ POST - UPDATED WITH FULL LOGGING
 // ============================================
 export const post = async (url, body, options = {}) => {
   try {
@@ -237,17 +232,20 @@ export const post = async (url, body, options = {}) => {
       fetchOptions.body = JSON.stringify(body);
     }
     
-    console.log(`[POST] ${url} - Request sent`);
+    // ✅ ADD FULL LOGGING
+    console.log(`[POST] ===== REQUEST =====`);
+    console.log(`[POST] URL: ${API_BASE_URL}${url}`);
+    console.log(`[POST] Headers:`, JSON.stringify(headers, null, 2));
+    console.log(`[POST] Body:`, JSON.stringify(body, null, 2));
     
     const response = await fetch(`${API_BASE_URL}${url}`, fetchOptions);
     
-    console.log(`[POST] ${url} - Response status: ${response.status}`);
+    console.log(`[POST] Response status: ${response.status}`);
     
     return await handleResponse(response);
   } catch (error) {
     console.error(`[POST] ${url} - Error:`, error);
     
-    // Handle network errors
     if (error.message === 'Failed to fetch' || 
         error.message === 'Network request failed' ||
         error.name === 'TypeError' ||
@@ -260,13 +258,12 @@ export const post = async (url, body, options = {}) => {
       throw networkError;
     }
     
-    // Re-throw other errors (like API errors from handleResponse)
     throw error;
   }
 };
 
 // ============================================
-// PUT - UPDATED with proper error handling
+// PUT
 // ============================================
 export const put = async (url, body, options = {}) => {
   try {
@@ -305,7 +302,7 @@ export const put = async (url, body, options = {}) => {
 };
 
 // ============================================
-// PATCH - UPDATED with proper error handling
+// PATCH
 // ============================================
 export const patch = async (url, body, options = {}) => {
   try {
@@ -344,7 +341,7 @@ export const patch = async (url, body, options = {}) => {
 };
 
 // ============================================
-// DELETE - UPDATED with proper error handling
+// DELETE
 // ============================================
 export const del = async (url, options = {}) => {
   try {
